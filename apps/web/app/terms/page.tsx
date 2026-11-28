@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/brand";
 import { Logo } from "@/components/logo";
+import { WorldmadeCredit } from "@/components/worldmade-credit";
 import { getLocale } from "@/lib/i18n/server";
 import { LanguageSelector } from "@/components/language-selector";
 import { LegalDocument } from "@/components/legal-document";
@@ -42,6 +43,7 @@ export default async function TermsPage() {
         <Link href="/terms" className="hover:underline">{locale === "ro" ? "Termeni" : "Terms"}</Link>
         {" · "}
         {APP_NAME} · {locale === "ro" ? "Date despre alimente de la Open Food Facts" : "Food data from Open Food Facts"}
+        <WorldmadeCredit locale={locale} className="mt-3" />
       </footer>
     </main>
   );

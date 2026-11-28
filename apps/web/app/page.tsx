@@ -8,6 +8,7 @@ import { fill, type Dictionary } from "@/lib/i18n";
 import { LanguageSelector } from "@/components/language-selector";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo, LogoMark, Wordmark } from "@/components/logo";
+import { WorldmadeCredit } from "@/components/worldmade-credit";
 import { LoginModal } from "@/components/login-modal";
 import { LandingCoachDiscovery, LandingCoachDiscoverySkeleton } from "@/components/coach-discovery/landing";
 import { coachProfileCtaHref } from "@/lib/coach-discovery";
@@ -21,7 +22,7 @@ import { coachProfileCtaHref } from "@/lib/coach-discovery";
  * visitor without one needs, so it sits before the detail, not after it.
  */
 export default async function LandingPage() {
-  const [{ t }, profile] = await Promise.all([getI18n(), getProfile()]);
+  const [{ t, locale }, profile] = await Promise.all([getI18n(), getProfile()]);
   const l = t.landing;
   // Signed-in visitors (they got here via the logo) get a way back into the app.
   const appHref = profile ? (profile.role === "client" ? "/today" : "/dashboard") : null;
@@ -220,6 +221,7 @@ export default async function LandingPage() {
           <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-ink">{CONTACT_EMAIL}</a>
           <span>{t.common.legal.foodData}</span>
         </p>
+        <WorldmadeCredit locale={locale} className="basis-full text-center" />
       </footer>
     </main>
   );
