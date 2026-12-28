@@ -10,7 +10,7 @@
 // function into computeAdherence (@healthapp/shared), so they cannot disagree.
 import "server-only";
 import {
-  computeAdherence, DEFAULT_TIMEZONE, macroScore, pickProgram, shiftDays, todayIn, weekStartOf,
+  coachingStart, computeAdherence, DEFAULT_TIMEZONE, macroScore, pickProgram, shiftDays, todayIn, weekStartOf,
   type AdherenceResult, type SelectableProgram,
 } from "@healthapp/shared";
 import { daysAgoIso, daysSince, isoDay } from "./dates";
@@ -29,6 +29,8 @@ export type AdherenceTargets = {
   kcalTarget: number;
   habits: readonly { target_per_week: number; done_this_week: number }[];
   checkinSubmitted: boolean;
+  /** coachingStart(): a person's first days are never `at_risk`; null = unknown, no grace. */
+  startedAt: string | null;
 };
 
 /** The week's adherence — the only place the inputs to computeAdherence are assembled. */
@@ -46,6 +48,7 @@ export function adherenceOf(
     habitScheduled: targets.habits.reduce((sum, h) => sum + h.target_per_week, 0),
     checkinSubmitted: targets.checkinSubmitted,
     inactiveDays: daysSince(lastActivity),
+    daysSinceStart: targets.startedAt === null ? null : daysSince(targets.startedAt),
   });
 }
 
@@ -53,7 +56,7 @@ export function adherenceOf(
 const CHUNK = 10;
 
 /**
- * This week's adherence for a coach's active clients, batched: seven reads per
+ * This week's adherence for a coach's active clients, batched: nine reads per
  * ten clients, every chunk in the same wave — never one round trip per client.
  * RLS (is_active_coach_of) decides what the coach may read, exactly as for the
  * weekly summary on the client page.
@@ -94,7 +97,7 @@ async function chunkAdherence(
   from: string,
   fallbackLast: ReadonlyMap<string, string | null>,
 ): Promise<[string, AdherenceResult][]> {
-  const [sessions, foods, habitLogs, habits, programs, plans, checkIns, zones] = await Promise.all([
+  const [sessions, foods, habitLogs, habits, programs, plans, checkIns, people, coachings] = await Promise.all([
     supabase
       .from("logged_sessions")
       .select("user_id, program_day_id, started_at, completed_at, logged_sets(received_at)")
@@ -121,7 +124,8 @@ async function chunkAdherence(
       .eq("status", "published"),
     supabase.from("check_ins").select("user_id, week_start").in("user_id", ids).in("week_start", [...mondays]),
     // users rows of the coach's own clients are readable (users_select → is_connected_to)
-    supabase.from("users").select("id, timezone").in("id", ids),
+    supabase.from("users").select("id, timezone, created_at").in("id", ids),
+    supabase.from("trainer_clients").select("client_id, started_at").in("client_id", ids).eq("status", "active"),
   ]);
   const failed = [sessions, foods, habitLogs, habits, programs, plans, checkIns].find((r) => r.error)?.error;
   if (failed) {
@@ -151,10 +155,12 @@ async function chunkAdherence(
   const habitsBy = group((habits.data ?? []) as unknown as HabitRow[], (r) => r.user_id);
   const programsBy = group((programs.data ?? []) as unknown as ProgramRow[], (r) => r.client_id);
   const plansBy = group((plans.data ?? []) as unknown as PlanRow[], (r) => r.client_id);
-  const zoneOf = new Map(((zones.data ?? []) as { id: string; timezone: string | null }[]).map((r) => [r.id, r.timezone]));
+  // Neither read below is in `failed`: without them a client keeps the default zone and gets no grace.
+  const personOf = new Map(((people.data ?? []) as { id: string; timezone: string | null; created_at: string }[]).map((r) => [r.id, r]));
+  const coachSince = new Map(((coachings.data ?? []) as { client_id: string; started_at: string | null }[]).map((r) => [r.client_id, r.started_at]));
   const calendarOf = (id: string): Calendar => {
     // a failed zone read falls back to the app default, as todayIn would for a bad name
-    const timeZone = zoneOf.get(id) || DEFAULT_TIMEZONE;
+    const timeZone = personOf.get(id)?.timezone || DEFAULT_TIMEZONE;
     return { today: todayIn(timeZone), timeZone };
   };
   const checkInRows = (checkIns.data ?? []) as { user_id: string; week_start: string }[];
@@ -186,6 +192,7 @@ async function chunkAdherence(
           done_this_week: (h.habit_logs ?? []).filter((l) => l.date >= monday).length,
         })),
         checkinSubmitted: checkInRows.some((c) => c.user_id === id && c.week_start === monday),
+        startedAt: coachingStart(personOf.get(id)?.created_at, coachSince.get(id)),
       },
       activity.lastActivity ?? fallbackLast.get(id) ?? null,
     );

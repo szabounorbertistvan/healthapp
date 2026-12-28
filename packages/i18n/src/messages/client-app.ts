@@ -14,6 +14,11 @@ const en = {
     // Same nudge without the coach, for someone training on their own.
     atRiskBodySolo:
       "Last activity {time}. One logged set or one meal is enough to restart the week.",
+    // Nothing logged, ever: there is no last activity to name.
+    atRiskNeverBody:
+      "Nothing logged yet. One set or one meal is enough to get going — your coach sees the same signal you do.",
+    atRiskNeverBodySolo:
+      "Nothing logged yet. One set or one meal is enough to get going.",
     // At risk while active (atRiskCause "score"): the week's % is under 50
     // because parts other than the workout are still open — not inactivity.
     atRiskScoreBody:
@@ -1402,6 +1407,10 @@ const ro: typeof en = {
       "Ultima activitate {time}. Un set înregistrat sau o masă e de ajuns pentru a reporni săptămâna — antrenorul tău vede același semnal ca tine.",
     atRiskBodySolo:
       "Ultima activitate {time}. Un set înregistrat sau o masă e de ajuns pentru a reporni săptămâna.",
+    atRiskNeverBody:
+      "Nu ai înregistrat încă nimic. Un set sau o masă e de ajuns ca să începi — antrenorul tău vede același semnal ca tine.",
+    atRiskNeverBodySolo:
+      "Nu ai înregistrat încă nimic. Un set sau o masă e de ajuns ca să începi.",
     atRiskScoreBody:
       "Ești activ — săptămâna e la {score} pentru că {open} contează încă în scor. Antrenorul tău vede același scor.",
     atRiskScoreBodySolo:

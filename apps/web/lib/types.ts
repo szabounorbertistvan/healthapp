@@ -56,6 +56,8 @@ export type Profile = {
   trial_available: boolean;
   /** Set by an admin (admin_set_suspended); the layouts refuse a suspended account. */
   suspended_at: string | null;
+  /** Account creation; starts the adherence grace period (coachingStart). */
+  created_at: string;
 };
 
 

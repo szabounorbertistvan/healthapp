@@ -1,14 +1,24 @@
 // Adherence engine — the single source of truth for "how is this client doing?".
 //
 // This file is mirrored by compute_adherence_snapshots() in
-// supabase/migrations/20260823000900_functions.sql. The snapshot is computed
+// supabase/migrations/20261228110000_adherence_grace.sql. The snapshot is computed
 // server-side (plan §3.2); this module exists so mobile and web can explain and
 // preview the same number without recomputing it differently.
 //
 // Weights and thresholds are PRODUCT_SPEC §7 v1 — still to be validated with the
 // partner. Every change bumps FORMULA_VERSION so stored snapshots stay readable.
 
-export const FORMULA_VERSION = 1;
+//
+// v2 (2026-12-28): nobody is `at_risk` in their first GRACE_DAYS.
+
+export const FORMULA_VERSION = 2;
+
+/**
+ * Days from the start during which a week is never `at_risk`: someone who joined
+ * yesterday has nothing to restart. Seven, because the first calendar week is
+ * almost never a whole one and its percentage is measured against a whole one.
+ */
+export const GRACE_DAYS = 7;
 
 /** A solo client has no planned days, so consistency is measured against this. */
 const SOLO_SESSIONS_PER_WEEK = 3;
@@ -30,6 +40,8 @@ export type AdherenceInputs = {
   checkinSubmitted: boolean;
   /** Days since the last set, food log or habit tick. 99 when never active. */
   inactiveDays: number;
+  /** Whole days since coachingStart(); null when unknown, which means no grace. */
+  daysSinceStart?: number | null;
 };
 
 export type AdherenceResult = {
@@ -80,7 +92,7 @@ export function computeAdherence(i: AdherenceInputs): AdherenceResult {
     habits: round3(habits),
     checkin: i.checkinSubmitted,
     overall,
-    signal: signalFor(overall, i.checkinSubmitted, i.inactiveDays),
+    signal: signalFor(overall, i.checkinSubmitted, i.inactiveDays, i.daysSinceStart),
     reason: explain(i, planned, habits),
     facts: factsOf(i, planned, habits),
     formulaVersion: FORMULA_VERSION,
@@ -92,10 +104,22 @@ export function signalFor(
   overall: number,
   checkinSubmitted: boolean,
   inactiveDays: number,
+  daysSinceStart: number | null = null,
 ): AdherenceSignal {
-  if (overall < 0.5 || inactiveDays >= 5) return "at_risk";
+  const isNew = daysSinceStart !== null && daysSinceStart < GRACE_DAYS;
+  if (!isNew && (overall < 0.5 || inactiveDays >= 5)) return "at_risk";
   if (overall < 0.8 || !checkinSubmitted || inactiveDays >= 3) return "needs_attention";
   return "on_track";
+}
+
+/**
+ * When the person started, for the grace period: the later of the account and
+ * the current coaching relationship — an old account with a new coach has a new
+ * plan to get used to. Null when neither is known.
+ */
+export function coachingStart(accountCreated: string | null | undefined, coachSince: string | null | undefined): string | null {
+  const known = [accountCreated, coachSince].filter((d): d is string => Boolean(d));
+  return known.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
 }
 
 /** Days without a set, meal or habit tick after which a week counts as stalled (the `needs_attention` inactivity threshold). */

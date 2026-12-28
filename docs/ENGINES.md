@@ -692,6 +692,11 @@ from PRODUCT_SPEC §7 (`0.40·workout + 0.30·nutrition + 0.15·habits +
 0.15·checkin`) that produces the on-track / needs-attention / at-risk signal on
 the coach dashboard. **This formula must never be duplicated in a component.**
 
+For the first seven days (`GRACE_DAYS`, formula v2) since the account was made, or since the
+current coach started if that is later (`coachingStart`), the signal is never at-risk: it stops at
+needs-attention. The weekly SQL job applies the same rule (20261228110000), so a coach gets no
+"At Risk" notification about someone who has just joined.
+
 The inputs are assembled in one place, `apps/web/lib/live-adherence.ts`
 (`foldActivity` + `adherenceOf`): the client's Today and the coach's dashboard,
 roster badge and client page all show **this week, computed live** from the

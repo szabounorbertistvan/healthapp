@@ -2,13 +2,14 @@
 import { daysAgoIso } from "./dates";
 import { myCalendar } from "./my-today";
 import "server-only";
+import { coachingStart } from "@healthapp/shared";
 import { adherenceOf } from "./live-adherence";
 import { foldActivity, nextWorkoutDay, type WeekActivity } from "./week-activity";
 import { currentActorId } from "./actor";
 import { liveUser } from "./supabase/server";
 import { displayName, getProfile } from "./data";
 import { getWorkoutStreak } from "./streak-data";
-import { activeCoachId, getMyOpenSessions, getMyProgramDays, getMyTrainingLoad } from "./client-training";
+import { activeCoachId, activeCoaching, getMyOpenSessions, getMyProgramDays, getMyTrainingLoad } from "./client-training";
 import { getMyDayNutrition } from "./client-nutrition";
 import { getMyCheckInState, getMyHabits } from "./client-progress";
 import type { ClientToday, MessageRow } from "./types";
@@ -45,7 +46,7 @@ export async function getToday(): Promise<ClientToday | null> {
 
 
   // One wave: activity, streak and profile do not depend on the other reads.
-  const [days, nutrition, habits, checkIn, training_load, activity, streak, profile, unreadFromCoach, coachId, openSessions] =
+  const [days, nutrition, habits, checkIn, training_load, activity, streak, profile, unreadFromCoach, coaching, openSessions] =
     await Promise.all([
       getMyProgramDays(),
       getMyDayNutrition(),
@@ -56,10 +57,10 @@ export async function getToday(): Promise<ClientToday | null> {
       getWorkoutStreak(clientId),
       getProfile(),
       unreadCoachMessages(clientId),
-      // Free: activeCoachId is request-cached and getMyProgramDays above has
+      // Free: activeCoaching is request-cached and getMyProgramDays above has
       // already asked for it. Today needs it because the copy on an empty plan
       // differs — "your coach assigns one" is wrong for anyone training solo.
-      activeCoachId(clientId),
+      activeCoaching(clientId),
       // Sessions left open on an earlier day — the notice on Today.
       getMyOpenSessions(),
     ]);
@@ -73,6 +74,7 @@ export async function getToday(): Promise<ClientToday | null> {
     kcalTarget: nutrition.target.kcal,
     habits,
     checkinSubmitted: checkIn.submitted,
+    startedAt: coachingStart(profile?.created_at, coaching?.started_at),
   });
 
   // Next workout = the first day with nothing logged this week (nextWorkoutDay,
@@ -91,7 +93,7 @@ export async function getToday(): Promise<ClientToday | null> {
     habits,
     check_in: checkIn,
     last_activity: activity.lastActivity,
-    has_coach: coachId !== null,
+    has_coach: coaching !== null,
     unread_from_coach: unreadFromCoach,
     training_load,
     open_sessions: openSessions,

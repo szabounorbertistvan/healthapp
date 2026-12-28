@@ -170,17 +170,22 @@ export async function getMyProgramDays(): Promise<ClientWorkoutDay[]> {
   return groups.find((g) => g.followed)?.days ?? [];
 }
 
+/** The coach currently working with this client (activeCoaching below), or null when they train alone. */
+export async function activeCoachId(userId: string): Promise<string | null> {
+  return (await activeCoaching(userId))?.coach_id ?? null;
+}
+
 /**
- * The coach currently working with this client, or null when they train alone.
+ * The client's active coaching relationship: who, and since when.
  *
  * Memoized per request: programs, nutrition, the plan header and the empty-account
  * check all need it, and it used to be four identical round trips per render.
  */
-export const activeCoachId = cache(async (userId: string): Promise<string | null> => {
+export const activeCoaching = cache(async (userId: string): Promise<{ coach_id: string; started_at: string | null } | null> => {
   const supabase = await supabaseServer();
   const { data, error } = await supabase
     .from("trainer_clients")
-    .select("coach_id")
+    .select("coach_id, started_at")
     .eq("client_id", userId)
     .eq("status", "active")
     .maybeSingle();
@@ -192,7 +197,7 @@ export const activeCoachId = cache(async (userId: string): Promise<string | null
   if (error) {
     throw new Error(`Failed to look up active coach for client ${userId}: ${error.message}`);
   }
-  return (data?.coach_id as string | undefined) ?? null;
+  return (data as { coach_id: string; started_at: string | null } | null) ?? null;
 });
 
 type TodaySession = { id: string; completed: boolean; logged: LoggedSetRow[] };

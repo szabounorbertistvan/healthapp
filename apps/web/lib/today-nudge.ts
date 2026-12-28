@@ -20,6 +20,7 @@ export function todayNudge(today: ClientToday, d: Dictionary["clientApp"]["today
     habits.length > 0 && adherence.habits < 1 ? d.openHabits : null,
     !adherence.checkin ? d.openCheckIn : null,
   ].filter((p): p is string => p !== null);
+  if (cause === "stalled" && !last) return today.has_coach ? d.atRiskNeverBody : d.atRiskNeverBodySolo;
   if (cause === "stalled") return fill(today.has_coach ? d.atRiskBody : d.atRiskBodySolo, { time: timeAgo(last, locale) });
   if (cause === "score") {
     return fill(today.has_coach ? d.atRiskScoreBody : d.atRiskScoreBodySolo, {

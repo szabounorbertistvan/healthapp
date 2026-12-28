@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { FORMULA_VERSION, atRiskCause, computeAdherence, macroScore } from "./adherence";
+import { FORMULA_VERSION, GRACE_DAYS, atRiskCause, coachingStart, computeAdherence, macroScore, signalFor } from "./adherence";
 
-// These cases mirror supabase/migrations/20260823000900_functions.sql
+// These cases mirror supabase/migrations/20261228110000_adherence_grace.sql
 // (compute_adherence_snapshots) and PRODUCT_SPEC §7. If SQL and TypeScript
 // ever disagree, the coach dashboard and the client app show different numbers
 // for the same week — the drift bug packages/shared exists to prevent.
@@ -95,7 +95,7 @@ describe("computeAdherence", () => {
   });
 
   test("stamps the formula version so old snapshots stay interpretable", () => {
-    expect(FORMULA_VERSION).toBe(1);
+    expect(FORMULA_VERSION).toBe(2);
   });
 });
 
@@ -110,6 +110,29 @@ describe("macroScore", () => {
 
   test("scores zero when no day was logged", () => {
     expect(macroScore([], 2000)).toBe(0);
+  });
+});
+
+describe("grace for a new client", () => {
+  test("an empty first week needs attention, not a restart", () => {
+    expect(signalFor(0, false, 99, 0)).toBe("needs_attention");
+    expect(signalFor(0, false, 99, GRACE_DAYS - 1)).toBe("needs_attention");
+  });
+
+  test("the grace ends after a week", () => {
+    expect(signalFor(0, false, 99, GRACE_DAYS)).toBe("at_risk");
+    expect(signalFor(0.9, true, 5, GRACE_DAYS)).toBe("at_risk");
+  });
+
+  test("a good first week is still on track, and an unknown start gets no grace", () => {
+    expect(signalFor(0.9, true, 0, 2)).toBe("on_track");
+    expect(signalFor(0, false, 99, null)).toBe("at_risk");
+  });
+
+  test("the start is the later of the account and the coaching relationship", () => {
+    expect(coachingStart("2026-01-01T00:00:00Z", "2026-12-20T00:00:00+02:00")).toBe("2026-12-20T00:00:00+02:00");
+    expect(coachingStart("2026-12-20T00:00:00Z", null)).toBe("2026-12-20T00:00:00Z");
+    expect(coachingStart(null, undefined)).toBeNull();
   });
 });
 

@@ -19,7 +19,7 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
   const { supabase, userId } = live;
   const db = typedDb(supabase);
   const [{ data: user }, { data: sub, error: planError }] = await Promise.all([
-    db.from("users").select("id, full_name, username, consent_version, avatar_url, city, bio, sex, birth_year, timezone, check_in_weekday, leaderboard_visibility, weight_unit, length_unit, rest_prefs, notification_prefs, role, suspended_at").eq("id", userId).single(),
+    db.from("users").select("id, full_name, username, consent_version, avatar_url, city, bio, sex, birth_year, timezone, check_in_weekday, leaderboard_visibility, weight_unit, length_unit, rest_prefs, notification_prefs, role, suspended_at, created_at").eq("id", userId).single(),
     // my_plan (migration 20260923120000): the effective tier including one
     // inherited from a Coach Pro, and whether the paywall applies — a
     // definer view, because the coach's subscription is a row this person
@@ -61,6 +61,7 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
     has_stripe: Boolean(sub?.has_stripe),
     trial_available: Boolean(sub?.trial_available),
     suspended_at: user.suspended_at,
+    created_at: user.created_at,
   };
 });
 
