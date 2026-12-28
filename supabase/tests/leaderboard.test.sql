@@ -80,9 +80,10 @@ select pg_temp.session('c0000000-0000-0000-0000-0000000000c2', 41, 5);
 select pg_temp.session('c0000000-0000-0000-0000-0000000000c2', 42, 5);
 -- Hidden trains hardest of all but is private.
 select pg_temp.session('e0000000-0000-0000-0000-0000000000e2', 0, 30);
--- Late (UTC): 40 days ago, a session at 02:30 Bucharest time — 23:30 UTC the
--- day before — and one at noon. One day for a Bucharest clock, two for a UTC one.
-select pg_temp.session('f0000000-0000-0000-0000-0000000000f2', 40, 5, 2);
+-- Late (UTC): 40 days ago, a session at midnight Bucharest time — 22:00 UTC the
+-- day before, 21:00 in summer — and one at noon. One day for a Bucharest clock,
+-- two for a UTC one. (02:00 was only the day before in summer time.)
+select pg_temp.session('f0000000-0000-0000-0000-0000000000f2', 40, 5, 0);
 select pg_temp.session('f0000000-0000-0000-0000-0000000000f2', 40, 5, 12);
 -- Quiet: an abandoned session only — not eligible anywhere.
 insert into public.logged_sessions (user_id, client_generated_id, started_at, completed_at)
@@ -103,7 +104,7 @@ select is((select score from public.social_leaderboard('active_days', 'week') wh
 select is((select score from public.social_leaderboard('active_days', 'all') where username = 'maria'), 2::numeric,
   'a workout on another day is a second active day');
 select is((select score from public.social_leaderboard('active_days', 'all') where username = 'late'), 2::numeric,
-  'timezone boundary: 23:30 UTC is the day before for a UTC user, so two active days');
+  'timezone boundary: midnight in Bucharest is the day before for a UTC user, so two active days');
 select is((select score from public.social_leaderboard('volume', 'week') where username = 'maria'), 20000::numeric,
   'volume is Σ weight × reps over the week');
 select is((select score from public.social_leaderboard('training_load', 'week') where username = 'maria'),
