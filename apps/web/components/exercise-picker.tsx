@@ -364,6 +364,7 @@ function Facet({
   // Training page; gold once it actually filters something.
   return (
     <select
+      aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={`h-9 max-w-[60%] cursor-pointer appearance-none truncate rounded-full px-3.5 text-[12.5px] font-semibold outline-none ${

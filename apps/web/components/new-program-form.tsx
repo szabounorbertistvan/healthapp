@@ -81,8 +81,9 @@ export function NewProgramForm({
       {/* Two columns once there is room; one on a phone. */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className={legend}>{m.programName}</label>
+          <label className={legend} htmlFor="new-program-name">{m.programName}</label>
           <input
+            id="new-program-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={m.namePlaceholder}
@@ -92,8 +93,8 @@ export function NewProgramForm({
         </div>
 
         <div>
-          <label className={legend}>{m.client}</label>
-          <select value={clientId} onChange={(e) => setClientId(e.target.value)} className={field}>
+          <label className={legend} htmlFor="new-program-client">{m.client}</label>
+          <select id="new-program-client" value={clientId} onChange={(e) => setClientId(e.target.value)} className={field}>
             {roster.map((client) => (
               <option key={client.id} value={client.id}>
                 {client.name}
@@ -103,8 +104,9 @@ export function NewProgramForm({
         </div>
 
         <div>
-          <label className={legend}>{m.weeks}</label>
+          <label className={legend} htmlFor="new-program-weeks">{m.weeks}</label>
           <input
+            id="new-program-weeks"
             type="number"
             min={1}
             max={52}
@@ -115,8 +117,9 @@ export function NewProgramForm({
         </div>
 
         <div>
-          <label className={legend}>{m.intensity}</label>
+          <label className={legend} htmlFor="new-program-intensity">{m.intensity}</label>
           <select
+            id="new-program-intensity"
             value={intensityMode}
             onChange={(e) => setIntensityMode(e.target.value as "rir" | "rpe" | "simple")}
             className={field}

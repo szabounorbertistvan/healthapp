@@ -4,7 +4,9 @@
 // half lives in lib/cloudinary.ts, which documents why uploads are signed and
 // delivery URLs expire.
 import { revalidatePath } from "next/cache";
-import { isoDay } from "@/lib/dates";
+import { myToday } from "@/lib/my-today";
+import { isOwnProgressPhoto } from "@/lib/photo-path";
+import { validDay } from "@/lib/week";
 import { liveUser } from "@/lib/supabase/server";
 import { mutated } from "@/lib/supabase/mutate";
 import {
@@ -31,9 +33,10 @@ export async function requestPhotoUpload(input: {
   day?: string;
 }): Promise<ActionResult & { ticket?: UploadTicket }> {
   if (!POSES.includes(input.pose)) return { ok: false, message: "Unknown pose" };
-  const day = input.day ?? isoDay();
+  if (input.day !== undefined && !validDay(input.day)) return { ok: false, errorCode: "INVALID_INPUT" };
   const live = await liveUser();
   if (!live) return notSignedIn;
+  const day = input.day ?? (await myToday());
 
   try {
     // uuidFrom keeps the id opaque: a public_id built from a readable date is
@@ -65,13 +68,14 @@ export async function savePhoto(input: {
   day?: string;
 }): Promise<ActionResult> {
   if (!POSES.includes(input.pose)) return { ok: false, message: "Unknown pose" };
-  if (!input.publicId.startsWith("voinic/progress/")) {
-    return { ok: false, message: "Unexpected upload path" };
-  }
-  const day = input.day ?? isoDay();
+  if (input.day !== undefined && !validDay(input.day)) return { ok: false, errorCode: "INVALID_INPUT" };
   const live = await liveUser();
   if (!live) return notSignedIn;
   const { supabase, userId } = live;
+  // The caller's own folder, not just any progress photo: the path saved here
+  // is what a viewing link is signed for and what deletePhoto() destroys.
+  if (!isOwnProgressPhoto(userId, input.publicId)) return { ok: false, errorCode: "INVALID_INPUT", message: "Unexpected upload path" };
+  const day = input.day ?? (await myToday());
 
   // The public_id is deterministic, so a second upload of the same pose points
   // at the same asset; delete any row that already claims it before inserting,
@@ -114,9 +118,9 @@ export async function deletePhoto(id: string): Promise<ActionResult> {
   // The row is the record of consent; if the asset survives it, the photo is
   // still out there. Best effort, but loudly logged when it fails, because a
   // silent leftover is exactly what a deletion request must not produce.
-  if (row?.storage_path) {
+  if (isOwnProgressPhoto(userId, row?.storage_path)) {
     try {
-      await destroyPhoto(row.storage_path as string);
+      await destroyPhoto(row!.storage_path as string);
     } catch (error) {
       console.error("progress photo asset not removed:", (error as Error).message);
     }

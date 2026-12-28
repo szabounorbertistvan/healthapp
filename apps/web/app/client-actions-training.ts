@@ -16,6 +16,7 @@ import { setsOfExercise } from "@/lib/pr-history";
 import { sessionEndAt } from "@/lib/open-sessions";
 import type { ActionResult } from "./actions";
 import { notSignedIn } from "@/lib/action-result";
+import { refuse } from "@/lib/refuse";
 
 
 
@@ -255,7 +256,7 @@ export async function updateLoggedSet(
     .eq("id", setId)
     .eq("user_id", userId)
     .maybeSingle();
-  if (!row) return { ok: false, message: "Set not found" };
+  if (!row) return refuse("setNotFound");
 
   const failed = await mutated(
     await supabase

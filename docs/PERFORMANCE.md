@@ -87,6 +87,27 @@ Local stack, production build, same machine, same seeded accounts.
 
 SOAK_RESULTS
 
+## The screen that stays old after a save (2026-12-28)
+
+A new day in the program builder was saved, but the screen kept saying "No days yet" and the
+button stayed disabled. The action's answer (200, complete) held the new page; React 19.2
+never committed it, as if the wake-up for the last chunk had been lost. Any React update on
+the page (typing a letter, `window.next.router.refresh()`) finished it at once.
+
+`ScreenNudge` (`components/screen-nudge.tsx`, root layout) therefore makes three empty updates
+after every finished same-origin fetch. Adds of a day that stayed stale for 4 s, production
+build on the local stack, 5 at a time:
+
+| Build | Stale |
+|---|---|
+| next 15.5.23 | 5 / 94 |
+| next 15.5.31 | 2 / 80 |
+| `router.refresh()` held back until the action settled (dropped: in a stuck screen it never settles) | 12 / 140 |
+| with `ScreenNudge` | 0 / 180 |
+
+This is probably the same fault as §4's stale status and the `/log` follow-up below; neither
+was measured again. When React or Next is upgraded, remove the component and measure again.
+
 ## Follow-ups
 
 - **Finish workout can stay on `/log`** (solo journey, 2 rounds in 10, never in the 29 slow

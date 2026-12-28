@@ -18,6 +18,7 @@ import { uuidFrom } from "@/lib/stable-id";
 import { getMyPlanMeals } from "@/lib/client-nutrition";
 import type { ActionResult } from "./actions";
 import { notSignedIn, planLimitReached } from "@/lib/action-result";
+import { refuse } from "@/lib/refuse";
 
 
 
@@ -36,7 +37,7 @@ export async function logFood(input: {
    */
   clientId?: string;
 }): Promise<ActionResult> {
-  if (!input.foodName.trim()) return { ok: false, message: "Pick a food" };
+  if (!input.foodName.trim()) return refuse("pickFood");
   if (input.day !== undefined && !validDay(input.day)) return { ok: false, errorCode: "INVALID_INPUT" };
   if (!isValidPortionGrams(input.grams)) {
     return { ok: false, message: fill((await getI18n()).t.clientWidgets.foodLogger.gramsRange, { max: MAX_PORTION_GRAMS }) };
@@ -85,6 +86,7 @@ export async function logFood(input: {
  */
 export async function logPlannedMeal(slot: MealSlot, day?: string, mealId?: string): Promise<ActionResult> {
   if (mealId !== undefined && !uuidShape.safeParse(mealId).success) return { ok: false, errorCode: "INVALID_INPUT" };
+  if (day !== undefined && !validDay(day)) return { ok: false, errorCode: "INVALID_INPUT" };
   const date = day ?? (await myToday());
   const live = await liveUser();
   if (!live) return notSignedIn;
@@ -98,7 +100,7 @@ export async function logPlannedMeal(slot: MealSlot, day?: string, mealId?: stri
   const meal = mealId
     ? meals.find((m) => m.id === mealId && m.slot === slot)
     : meals.find((m) => m.slot === slot && !m.extra);
-  if (!meal || meal.foods.length === 0) return { ok: false, message: "No planned meal for this slot" };
+  if (!meal || meal.foods.length === 0) return refuse("noPlannedMeal");
 
   const { error } = await supabase.from("food_logs").upsert(
     meal.foods.map((f, i) => ({
@@ -150,7 +152,7 @@ export async function copyMealFromDay(slot: MealSlot, fromDay: string, toDay: st
   if (readError) return { ok: false, message: readError.message };
   type Row = { id: string; food_id: string | null; food_name: string; grams: number; kcal: number; protein_g: number; carbs_g: number; fat_g: number };
   const rows = (data ?? []) as Row[];
-  if (rows.length === 0) return { ok: false, message: "Nothing logged in that meal" };
+  if (rows.length === 0) return refuse("nothingToCopy");
   const { error } = await supabase.from("food_logs").upsert(
     rows.map((r) => ({
       user_id: userId,
@@ -284,11 +286,11 @@ export async function setMyNutritionTargets(input: {
   split: MacroSplit;
 }): Promise<ActionResult> {
   if (!Number.isFinite(input.kcal) || input.kcal < 500 || input.kcal > 10000) {
-    return { ok: false, message: "Daily calories must be between 500 and 10000" };
+    return refuse("kcalRange", { min: 500, max: 10000 });
   }
   const total = input.split.protein + input.split.carbs + input.split.fat;
   if (total !== 100 || MACRO_KEYS.some((k) => input.split[k] < 0)) {
-    return { ok: false, message: "The macro split must add up to 100%" };
+    return refuse("splitTotal");
   }
   const grams = gramsFromSplit(input.kcal, input.split);
   const { t } = await getI18n();
@@ -338,7 +340,7 @@ export async function toggleFavoriteFood(input: {
   per100g: Macros;
 }): Promise<ActionResult & { favorite?: boolean }> {
   const name = input.foodName.trim();
-  if (!name) return { ok: false, message: "Pick a food" };
+  if (!name) return refuse("pickFood");
 
 
   const live = await liveUser();

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getProfile } from "@/lib/data";
 import { getI18n } from "@/lib/i18n/server";
-import { Logo } from "@/components/logo";
+import { Logo, LogoMark } from "@/components/logo";
 import { APP_NAME } from "@/lib/brand";
 import { LanguageSelector } from "@/components/language-selector";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -24,7 +24,11 @@ export default async function CoachesLayout({ children }: { children: React.Reac
   return (
     <div className="mx-auto max-w-[1180px] px-4 pb-28 sm:px-7 sm:pb-16">
       <header className="flex items-center justify-between gap-4 py-4 sm:py-[18px]">
-        <Link href="/" aria-label={APP_NAME}><Logo size="sm" /></Link>
+        {/* the mark alone on a phone: the wordmark has no room beside the buttons and was squashed */}
+        <Link href="/" aria-label={APP_NAME} className="shrink-0">
+          <LogoMark className="h-8 w-8 sm:hidden" />
+          <span className="hidden sm:inline-flex"><Logo size="sm" /></span>
+        </Link>
         <nav className="flex items-center gap-2 sm:gap-2.5">
           <LanguageSelector />
           <ThemeToggle />

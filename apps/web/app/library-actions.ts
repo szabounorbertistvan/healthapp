@@ -2,6 +2,7 @@
 import { exerciseSearchTerms, isPlanLimitError, PLAN_LIMIT_REACHED, youtubeVideoId, type ExerciseFilter, type ExerciseSummary } from "@healthapp/shared";
 import { currentUserId, liveUser, supabaseServer } from "@/lib/supabase/server";
 import { notSignedIn, upgradeRequired } from "@/lib/action-result";
+import { refuse } from "@/lib/refuse";
 import { getPlan } from "@/lib/plan";
 import { mutated } from "@/lib/supabase/mutate";
 import { revalidatePath } from "next/cache";
@@ -87,8 +88,8 @@ export async function createCustomExercise(
   input: NewExerciseInput,
 ): Promise<{ ok: true; exercise: ExerciseSummary } | { ok: false; message: string }> {
   const name = input.name.trim();
-  if (name.length < 2) return { ok: false, message: "Give the exercise a name" };
-  if (!input.primaryMuscle) return { ok: false, message: "Pick the main muscle it trains" };
+  if (name.length < 2) return refuse("nameExercise");
+  if (!input.primaryMuscle) return refuse("pickMuscle");
   const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
   const secondary = (input.secondaryMuscles ?? []).filter((m) => m && m !== input.primaryMuscle);
 
@@ -136,7 +137,7 @@ export async function createCustomExercise(
  */
 export async function renameExercise(exerciseId: string, name: string): Promise<ActionResult> {
   const clean = name.trim();
-  if (clean.length < 2) return { ok: false, message: "Give the exercise a name" };
+  if (clean.length < 2) return refuse("nameExercise");
   const live = await liveUser();
   if (!live) return notSignedIn;
   const { supabase, userId } = live;
@@ -172,7 +173,7 @@ export async function renameExercise(exerciseId: string, name: string): Promise<
 export async function setExerciseVideo(exerciseId: string, url: string): Promise<ActionResult> {
   const clean = url.trim();
   const id = clean ? youtubeVideoId(clean) : null;
-  if (clean && !id) return { ok: false, message: "Paste a YouTube link" };
+  if (clean && !id) return refuse("youtubeLink");
 
   const live = await liveUser();
   if (!live) return notSignedIn;
@@ -201,7 +202,7 @@ export async function setExerciseVideo(exerciseId: string, url: string): Promise
       const link = await supabase.from("exercise_video_links").delete().eq("user_id", userId).eq("exercise_id", exerciseId);
       if (link.error) return { ok: false, message: link.error.message };
     } else {
-      return { ok: false, message: "Only your own exercises can carry a video" };
+      return refuse("ownExerciseVideo");
     }
   }
   revalidatePath("/library");

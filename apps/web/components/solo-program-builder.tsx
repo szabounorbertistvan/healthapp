@@ -33,7 +33,7 @@ export function SoloProgramBuilder({
 }) {
   const { t } = useI18n();
   const router = useRouter();
-  const { error, setError, pending, run, startTransition } = useSettledAction("Something went wrong");
+  const { error, setError, pending, run, startTransition } = useSettledAction(t.common.actions.saveFailed);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const [name, setName] = useState("");
@@ -319,7 +319,7 @@ export function SoloProgramBuilder({
                 startTransition(async () => {
                   const result = await deleteProgram(program.id);
                   setConfirmingDelete(false);
-                  if (!result.ok) setError(result.message ?? "Something went wrong");
+                  if (!result.ok) setError(result.message ?? t.common.actions.saveFailed);
                   // Another of their programs (or the create form) takes over.
                   router.replace("/workout/build");
                   router.refresh();

@@ -167,7 +167,8 @@ export default async function DashboardPage() {
                       {pro ? <SignalBadge signal={r.signal} /> : null}
                     </div>
                     {pro ? <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">{whyText(r, t.coachApp.dashboard)}</p> : null}
-                    <dl className="mt-3 flex items-end justify-between gap-3">
+                    <div className="mt-3 flex items-end justify-between gap-3">
+                      <dl className="contents">
                       {pro ? (
                         <div>
                           <dt className="text-[11px] font-semibold text-ink-faint">
@@ -186,11 +187,12 @@ export default async function DashboardPage() {
                           {timeAgo(r.last_activity, locale)}
                         </dd>
                       </div>
+                      </dl>
                       <RowAction
                         href={r.pending_checkin ? "/check-ins" : `/clients?focus=${r.client_id}`}
                         label={r.pending_checkin ? t.coachApp.dashboard.review : t.coachApp.dashboard.open}
                       />
-                    </dl>
+                    </div>
                   </li>
                 ))}
               </ul>

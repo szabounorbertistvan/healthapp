@@ -114,7 +114,7 @@ export default async function LandingPage() {
             key={p.title}
             className="flex min-h-[172px] flex-col rounded-3xl bg-surface p-5 transition hover:bg-accent-soft/40 sm:min-h-[210px] sm:p-7"
           >
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
               <span className="text-accent-ink">{PILLAR_ICONS[i]}</span>
               <p className="min-w-0 font-display text-[18px] font-bold tracking-tight sm:text-xl">{p.title}</p>
             </div>

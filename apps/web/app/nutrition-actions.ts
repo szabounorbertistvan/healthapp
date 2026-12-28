@@ -7,6 +7,7 @@ import { getI18n, getLocale } from "@/lib/i18n/server";
 import { isPlanLimitError, isValidDailyTargets, MAX_EXTRA_MEALS_PER_DAY, MAX_KCAL_TARGET, MAX_MACRO_TARGET_G, MIN_KCAL_TARGET, nextExtraPosition } from "@healthapp/shared";
 import type { ActionResult } from "./actions";
 import { notSignedIn, upgradeRequired } from "@/lib/action-result";
+import { refuse } from "@/lib/refuse";
 import { getPlan } from "@/lib/plan";
 import { createPlanWithMeals, defaultPlanMeals } from "@/lib/nutrition-plan-create";
 import { z } from "zod";
@@ -166,9 +167,9 @@ export async function createNutritionPlan(input: {
   const parsed = await parseInput(CreatePlanInput, input);
   if (!parsed.ok) return parsed.result;
   const name = input.name.trim();
-  if (!name) return { ok: false, message: "Give the plan a name" };
+  if (!name) return refuse("namePlan");
   if (!Number.isInteger(input.kcal) || input.kcal < MIN_KCAL_TARGET || input.kcal > MAX_KCAL_TARGET) {
-    return { ok: false, message: `Daily calories must be between ${MIN_KCAL_TARGET} and ${MAX_KCAL_TARGET}` };
+    return refuse("kcalRange", { min: MIN_KCAL_TARGET, max: MAX_KCAL_TARGET });
   }
   // NaN (an emptied field) and negatives passed the kcal check above; macro
   // targets had no check at all, here or in the column.
@@ -223,7 +224,7 @@ export async function addPlanFood(input: {
 }): Promise<ActionResult> {
   const parsed = await parseInput(z.object({ planId: id, mealId: id, foodId: id, grams: num }), input);
   if (!parsed.ok) return parsed.result;
-  if (input.grams <= 0) return { ok: false, message: "Grams must be above zero" };
+  if (input.grams <= 0) return refuse("gramsPositive");
   const supabase = await supabaseServer();
   // Meals with real foods are Coach Pro for a coach's plan; a Starter plan is
   // its four targets. A person's own plan (coach_id null) is not coaching, so
@@ -249,7 +250,7 @@ export async function updatePlanFoodGrams(
 ): Promise<ActionResult> {
   const parsed = await parseInput(z.tuple([id, id, num]), [planId, rowId, grams]);
   if (!parsed.ok) return parsed.result;
-  if (grams <= 0) return { ok: false, message: "Grams must be above zero" };
+  if (grams <= 0) return refuse("gramsPositive");
 
 
   const supabase = await supabaseServer();
@@ -620,7 +621,7 @@ export async function addMealDayVariant(
   const parsed = await parseInput(z.tuple([id, id, num, z.boolean()]), [planId, mealId, dayIndex, copyFoods]);
   if (!parsed.ok) return parsed.result;
   if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > 7) {
-    return { ok: false, message: "Pick a weekday" };
+    return refuse("pickWeekday");
   }
   const supabase = await supabaseServer();
 
@@ -643,7 +644,7 @@ export async function addMealDayVariant(
     .eq("extra", false)
     .limit(1);
   if (clashError) return { ok: false, message: clashError.message };
-  if ((clash ?? []).length > 0) return { ok: false, message: "That day already has its own version of this meal" };
+  if ((clash ?? []).length > 0) return refuse("dayHasOwnMeal");
 
   const { data: created, error } = await supabase
     .from("planned_meals")

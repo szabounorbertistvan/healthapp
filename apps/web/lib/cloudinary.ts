@@ -1,6 +1,7 @@
 import "server-only";
 import { v2 as cloudinary } from "cloudinary";
 import { MEDIA_VARIANTS, mediaTokenKey, signMediaToken, verifyMediaToken, type MediaClaim, type MediaVariant } from "./media-token";
+import { progressFolder } from "./photo-path";
 
 /**
  * Cloudinary, for progress photos.
@@ -54,14 +55,10 @@ function configured() {
   return cloudinary;
 }
 
-/**
- * Where one person's photos live. Ordered so the console is browsable and a
- * whole account can be removed with one prefix — which is what account
- * deletion needs, since the purge job only reaches SQL.
- */
-export function progressFolder(userId: string): string {
-  return `voinic/progress/${userId}`;
-}
+// Where one person's photos live (lib/photo-path.ts). Ordered so the console is
+// browsable and a whole account can be removed with one prefix — which is what
+// account deletion needs, since the purge job only reaches SQL.
+export { progressFolder };
 
 export type UploadTicket = {
   cloudName: string;

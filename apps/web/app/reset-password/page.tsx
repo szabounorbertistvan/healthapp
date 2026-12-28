@@ -73,7 +73,7 @@ export default function ResetPasswordPage() {
           <div className="rounded-xl border border-line bg-surface p-5 text-center text-sm text-ink-soft">…</div>
         ) : ready === false ? (
           <div className="space-y-3 rounded-xl border border-line bg-surface p-5">
-            <p className="text-base font-bold">{t.login.resetLinkInvalidTitle}</p>
+            <h1 className="text-base font-bold">{t.login.resetLinkInvalidTitle}</h1>
             <p className="text-sm text-ink-soft">{t.login.resetLinkInvalidBody}</p>
             <button
               type="button" onClick={() => router.push("/login")}
@@ -84,7 +84,7 @@ export default function ResetPasswordPage() {
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-3 rounded-xl border border-line bg-surface p-5">
-            <p className="text-base font-bold">{t.login.setNewPassword}</p>
+            <h1 className="text-base font-bold">{t.login.setNewPassword}</h1>
             <PasswordInput
               autoComplete="new-password" required minLength={MIN_PASSWORD} value={password}
               onChange={(e) => setPassword(e.target.value)} placeholder={t.login.newPassword}

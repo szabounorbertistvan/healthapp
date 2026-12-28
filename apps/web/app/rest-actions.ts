@@ -14,6 +14,7 @@ import { getI18n } from "@/lib/i18n/server";
 import { liveUser } from "@/lib/supabase/server";
 import { mutated } from "@/lib/supabase/mutate";
 import { notSignedIn } from "@/lib/action-result";
+import { refuse } from "@/lib/refuse";
 import type { ActionResult } from "./actions";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,7 +24,7 @@ const MAX_LEAD_MS = 2 * 60 * 60 * 1000;
 export async function saveRestPrefs(input: RestPrefs): Promise<ActionResult> {
   const prefs = normalizeRestPrefs(input);
   if (prefs.default_seconds < REST_MIN_SECONDS || prefs.default_seconds > REST_MAX_SECONDS) {
-    return { ok: false, message: "Rest must be between 5 seconds and 10 minutes" };
+    return refuse("restRange");
   }
   // Only lift ids: the column is the person's own, but a blob of arbitrary
   // keys is still not what it is for.

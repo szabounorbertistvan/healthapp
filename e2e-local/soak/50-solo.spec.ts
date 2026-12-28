@@ -98,7 +98,7 @@ test("adds a habit; logs a weigh-in", async ({ browser }) => {
   const { page, close } = await soakAs(browser, "solo");
   try {
     await page.goto("/habits");
-    await page.getByRole("textbox", { name: "name", exact: true }).fill(HABIT);
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(HABIT);
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect.poll(async () => (await rows("habits", `user_id=eq.${soloId}&name=eq.${encodeURIComponent(HABIT)}&select=id`)).length).toBe(1);
     await page.reload();

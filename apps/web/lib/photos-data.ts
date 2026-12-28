@@ -1,6 +1,7 @@
 import "server-only";
 import { liveUser } from "./supabase/server";
 import { cloudinaryConfigured, photoUrl } from "./cloudinary";
+import { isOwnProgressPhoto } from "./photo-path";
 import type { Pose } from "@/app/photo-actions";
 
 export type ProgressPhoto = {
@@ -32,7 +33,8 @@ export async function getMyPhotos(limit = 60): Promise<ProgressPhoto[]> {
   }
   type Row = { id: string; date: string; pose: Pose | null; storage_path: string };
   return ((data ?? []) as Row[])
-    .filter((row) => row.pose !== null)
+    // never sign a link to a file outside this person's own folder
+    .filter((row) => row.pose !== null && isOwnProgressPhoto(userId, row.storage_path))
     .map((row) => ({
       id: row.id,
       date: row.date,

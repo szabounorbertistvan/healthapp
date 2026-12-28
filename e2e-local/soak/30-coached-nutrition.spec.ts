@@ -25,7 +25,7 @@ test("coach plans a breakfast → client logs it as planned", async ({ browser }
   try {
     const c = coach.page;
     await c.goto(`/nutrition/new?client=${clientId}`);
-    await c.getByRole("textbox", { name: "Andrei · Cut phase" }).fill(NAME);
+    await c.getByPlaceholder("Andrei · Cut phase").filter({ visible: true }).fill(NAME);
     const numbers = c.locator("main input[type=number]").filter({ visible: true });
     await numbers.nth(0).fill("2300");
     await numbers.nth(1).fill("160");

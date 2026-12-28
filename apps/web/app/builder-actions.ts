@@ -7,6 +7,7 @@ import { dbFailure, inserted, mutated } from "@/lib/supabase/mutate";
 import type { ActionResult } from "./actions";
 import { notSignedIn, planLimitReached, upgradeRequired } from "@/lib/action-result";
 import { getPlan } from "@/lib/plan";
+import { refuse } from "@/lib/refuse";
 import { z } from "zod";
 import { num, id, intensityMode, parseInput, step, text } from "@/lib/validate";
 
@@ -110,8 +111,8 @@ export async function createProgram(input: {
   const parsed = await parseInput(CreateProgramInput, input);
   if (!parsed.ok) return parsed.result;
   const name = input.name.trim();
-  if (!name) return { ok: false, message: "Give the program a name" };
-  if (!input.clientId) return { ok: false, message: "Pick a client" };
+  if (!name) return refuse("nameProgram");
+  if (!input.clientId) return refuse("pickClient");
 
 
   const live = await liveUser();
@@ -163,14 +164,14 @@ function programTouched(programId: string) {
   revalidatePath("/today");
 }
 
-function targetsMessage(error: ReturnType<typeof validateTargets>): string {
+function refuseTargets(error: ReturnType<typeof validateTargets>): Promise<ActionResult> {
   switch (error) {
-    case "sets": return "Sets must be between 1 and 20";
-    case "reps": return "Reps must be a number or a range like 8-10";
-    case "rpe": return "RIR / RPE must be between 0 and 10";
-    case "rest": return "Rest must be between 0 and 600 seconds";
-    case "weight": return "Weight must be zero or more";
-    default: return "Check the values";
+    case "sets": return refuse("targetSets");
+    case "reps": return refuse("targetReps");
+    case "rpe": return refuse("targetIntensity");
+    case "rest": return refuse("targetRest");
+    case "weight": return refuse("targetWeight");
+    default: return refuse("checkValues");
   }
 }
 
@@ -192,7 +193,7 @@ export async function addProgramExercise(input: {
   if (!parsed.ok) return parsed.result;
   const targets: ExerciseTargets = { ...DEFAULT_TARGETS, ...input.targets };
   const invalid = validateTargets(targets);
-  if (invalid) return { ok: false, message: targetsMessage(invalid) };
+  if (invalid) return refuseTargets(invalid);
 
   const supabase = await supabaseServer();
   const { data: last } = await supabase
@@ -220,7 +221,7 @@ export async function renameProgramDay(programId: string, dayId: string, name: s
   const parsed = await parseInput(z.tuple([id, id, text()]), [programId, dayId, name]);
   if (!parsed.ok) return parsed.result;
   const clean = name.trim();
-  if (!clean) return { ok: false, message: "Give the day a name" };
+  if (!clean) return refuse("nameDay");
   const supabase = await supabaseServer();
   const failed = await mutated(
     await supabase.from("program_days").update({ name: clean }, { count: "exact" }).eq("id", dayId).eq("program_id", programId),
@@ -281,7 +282,7 @@ export async function setExerciseCircuit(programId: string, rowId: string, circu
 export async function replaceProgramExercise(programId: string, rowId: string, exerciseId: string): Promise<ActionResult> {
   const parsed = await parseInput(z.tuple([id, id, id.or(z.literal(""))]), [programId, rowId, exerciseId]);
   if (!parsed.ok) return parsed.result;
-  if (!exerciseId) return { ok: false, message: "Pick an exercise" };
+  if (!exerciseId) return refuse("pickExercise");
   const supabase = await supabaseServer();
   const failed = await mutated(
     await supabase.from("program_exercises").update({ exercise_id: exerciseId }, { count: "exact" }).eq("id", rowId),
@@ -303,7 +304,7 @@ export async function updateProgramExercise(input: {
   const parsed = await parseInput(targetsShape.extend({ programId: id, exerciseRowId: id }), input);
   if (!parsed.ok) return parsed.result;
   const invalid = validateTargets(input);
-  if (invalid) return { ok: false, message: targetsMessage(invalid) };
+  if (invalid) return refuseTargets(invalid);
 
   const supabase = await supabaseServer();
   const failed = await mutated(
@@ -595,7 +596,7 @@ export async function createSoloProgram(input: {
   );
   if (!parsed.ok) return parsed.result;
   const name = input.name.trim();
-  if (!name) return { ok: false, message: "Give the program a name" };
+  if (!name) return refuse("nameProgram");
 
 
   const live = await liveUser();

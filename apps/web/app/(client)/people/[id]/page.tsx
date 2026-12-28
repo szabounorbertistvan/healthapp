@@ -183,23 +183,27 @@ export default async function PersonPage({
                 .join(" · ")}
             </p>
             {/* Server-side counts from social_profile, never rows counted here. */}
-            <dl className="mt-2.5 flex gap-5 sm:gap-7">
+            <ul className="mt-2.5 flex gap-5 sm:gap-7">
               {counts.map((c) => {
                 const body = (
                   <>
-                    <dd className="text-[16px] font-bold tabular-nums leading-none sm:text-[17px]">{nf.format(c.value)}</dd>
-                    <dt className="mt-1 text-[12px] text-ink-faint">{c.label}</dt>
+                    <span className="text-[16px] font-bold tabular-nums leading-none sm:text-[17px]">{nf.format(c.value)}</span>
+                    <span className="mt-1 text-[12px] text-ink-faint">{c.label}</span>
                   </>
                 );
-                return c.href ? (
-                  <Link key={c.label} href={c.href} className="flex min-h-11 flex-col justify-center rounded-lg hover:text-accent-ink">
-                    {body}
-                  </Link>
-                ) : (
-                  <div key={c.label} className="flex min-h-11 flex-col justify-center">{body}</div>
+                return (
+                  <li key={c.label}>
+                    {c.href ? (
+                      <Link href={c.href} className="flex min-h-11 flex-col justify-center rounded-lg hover:text-accent-ink">
+                        {body}
+                      </Link>
+                    ) : (
+                      <div className="flex min-h-11 flex-col justify-center">{body}</div>
+                    )}
+                  </li>
                 );
               })}
-            </dl>
+            </ul>
           </div>
         </div>
 

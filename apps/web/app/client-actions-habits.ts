@@ -9,6 +9,7 @@ import { uuidFrom } from "@/lib/stable-id";
 import { validDay } from "@/lib/week";
 import type { ActionResult } from "./actions";
 import { notSignedIn } from "@/lib/action-result";
+import { refuse } from "@/lib/refuse";
 
 
 
@@ -63,7 +64,7 @@ export async function setHabitDone(habitId: string, day: string, done: boolean):
 }
 
 export async function addHabit(name: string, targetPerWeek: number): Promise<ActionResult> {
-  if (!name.trim()) return { ok: false, message: "Give the habit a name" };
+  if (!name.trim()) return refuse("nameHabit");
   const target = Math.min(Math.max(Math.round(targetPerWeek) || 7, 1), 7);
   const live = await liveUser();
   if (!live) return notSignedIn;

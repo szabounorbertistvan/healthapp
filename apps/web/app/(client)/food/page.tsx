@@ -100,7 +100,8 @@ export default async function FoodPage({
   return (
     <div className="mx-auto max-w-[1600px]">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1"><FoodViewTabs view="diary" /></div>
+        {/* its own row on a phone: beside the links the two labels ran into each other */}
+        <div className="w-full sm:w-auto sm:min-w-56 sm:flex-1"><FoodViewTabs view="diary" /></div>
         {/* a coach's plan is theirs to edit; the person's own plan is edited here */}
         {nutrition.plan_owner !== "coach" ? (
           <Link href="/food/plan" className="inline-flex h-9 items-center rounded-full bg-surface px-3.5 text-[12.5px] font-semibold text-ink-soft hover:text-ink">

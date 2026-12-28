@@ -185,12 +185,26 @@ export async function startStack({ log = console.log } = {}) {
   await db.end();
 
   children.push(run(gotrueBin, ["serve"], gotrueEnv, "gotrue"));
-  children.push(run(await binary("postgrest"), [], {
+  // The Windows build of PostgREST aborts at random as it starts (exit 3, about one start in
+  // four, 2026-12-28), before it listens. Start it again; a real fault still fails waitFor().
+  const postgrestBin = await binary("postgrest");
+  const postgrestEnv = {
     PGRST_DB_URI: `postgres://authenticator:authenticator@127.0.0.1:${STACK.dbPort}/postgres`,
     PGRST_DB_SCHEMAS: "public", PGRST_DB_ANON_ROLE: "anon", PGRST_DB_EXTRA_SEARCH_PATH: "public,extensions",
     PGRST_JWT_SECRET: JSON.stringify(jwks), PGRST_SERVER_PORT: String(STACK.restPort), PGRST_SERVER_HOST: "127.0.0.1",
     PGRST_DB_MAX_ROWS: "1000",
-  }, "postgrest"));
+  };
+  let postgrestStarts = 0;
+  const startPostgrest = () => {
+    postgrestStarts += 1;
+    const child = run(postgrestBin, [], postgrestEnv, "postgrest");
+    children.push(child);
+    child.on("exit", (code) => {
+      children.splice(children.indexOf(child), 1);
+      if (process.platform === "win32" && code === 3 && !stopping && postgrestStarts < 6) startPostgrest();
+    });
+  };
+  startPostgrest();
   const gw = gateway();
   await new Promise((resolve) => gw.listen(STACK.gatewayPort, "127.0.0.1", resolve));
   await waitFor(`http://127.0.0.1:${STACK.gotruePort}/health`, "GoTrue");

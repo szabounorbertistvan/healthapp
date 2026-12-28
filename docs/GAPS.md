@@ -566,7 +566,10 @@ are signed per asset — the browser posts straight to Cloudinary with a
 signature this server issued for one folder and one public_id, so an image
 never crosses a server action's body limit and cannot land anywhere else.
 `progress_photos.storage_path` holds the public_id, never a URL, since a signed
-URL is a dead link by the time anyone reads it back.
+URL is a dead link by the time anyone reads it back. Until 2026-12-28 nothing checked that the
+path was in its owner's folder, so a row written straight to the API could name someone else's
+photo and get a link to it. The app refuses such a path (`lib/photo-path.ts`); migration
+`20261228100000_progress_photos_own_folder.sql` makes the database refuse it too.
 
 Account deletion removes the assets too (`destroyUserPhotos`), at request time
 rather than at purge time: the SQL job cannot reach object storage, the request

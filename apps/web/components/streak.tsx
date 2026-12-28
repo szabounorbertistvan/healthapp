@@ -140,22 +140,20 @@ export function StreakCalendar({ calendar }: { calendar: CalendarDay[][] }) {
           ))}
         </div>
         <div className="grid flex-1 grid-flow-col grid-rows-7 gap-1" role="group" aria-label={x.s.calendarTitle}>
-          {calendar.flat().map((d) => (
+          {calendar.flat().map((d) => d.future ? (
+            // a day still to come only keeps its place in the grid
+            <span key={d.day} aria-hidden className="h-4 min-w-3" />
+          ) : (
             <button
               key={d.day}
               type="button"
-              disabled={d.future}
-              title={d.future ? undefined : label(d)}
-              aria-label={d.future ? undefined : label(d)}
+              title={label(d)}
+              aria-label={label(d)}
               aria-pressed={picked?.day === d.day}
               onClick={() => setPicked(d)}
               onMouseEnter={() => setPicked(d)}
               className={`h-4 min-w-3 rounded-[4px] ${
-                d.future
-                  ? "bg-transparent"
-                  : d.workouts > 0
-                    ? "bg-accent"
-                    : "bg-line/60"
+                d.workouts > 0 ? "bg-accent" : "bg-line/60"
               } ${picked?.day === d.day ? "ring-2 ring-accent-ink ring-offset-1 ring-offset-surface" : ""}`}
             />
           ))}

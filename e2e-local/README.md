@@ -102,7 +102,9 @@ See [soak/README.md](soak/README.md).
   `migrations/` beside the exe); Windows has no `SO_REUSEPORT`, so `cmd/serve_cmd.go`'s
   `ListenConfig.Control` must be dropped in that local copy. A run that is killed can leave a
   `postgres.exe` child holding the stack's port 54430 and a PostgREST on 54432 — the next run then
-  fails with "PostgREST did not come up" (exit 3); stop those first.
+  fails with "PostgREST did not come up" (exit 3); stop those first. The Windows PostgREST also
+  aborts at random as it starts (exit 3, about one start in four, 2026-12-28); `stack.mjs` starts
+  it again, so one `postgrest exited 3` before `ready` is harmless.
 - `E2E_DIAG_STREAM=1` adds a probe of React's streaming (segment containers, `$RC`/`$RV` calls, RSC
   requests) to every page of the test's own context and writes `stream-timeline.txt` next to a test
   that ends with a `div[hidden][id^="S:"]` still in the DOM. Off by default; docs/GAPS.md explains why.

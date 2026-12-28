@@ -1,17 +1,26 @@
 "use server";
 // Measurements and the weekly check-in.
 import { revalidatePath } from "next/cache";
-import { isoDay } from "@/lib/dates";
 import { myToday } from "@/lib/my-today";
 import { liveUser } from "@/lib/supabase/server";
 import { GOAL_METRIC_SPEC, weekStartOf } from "@healthapp/shared";
 import type { ActionResult } from "./actions";
 import { notSignedIn } from "@/lib/action-result";
+import { refuse } from "@/lib/refuse";
 import { fill } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
+import { dbFailure } from "@/lib/supabase/mutate";
+import { validDay } from "@/lib/week";
 
 /** A weigh-in's plausible range — measurements.weight_kg's check constraint (20..400). */
 const WEIGHT = GOAL_METRIC_SPEC.body_weight;
+/** A waist's plausible range: circumferences is jsonb, so no constraint catches a typo there. */
+const WAIST = GOAL_METRIC_SPEC.circumference;
+
+async function weightOutOfRange(): Promise<ActionResult> {
+  const { t } = await getI18n();
+  return { ok: false, errorCode: "INVALID_INPUT", message: fill(t.clientWidgets.checkInForm.weightRange, { min: WEIGHT.min, max: WEIGHT.max, unit: "kg" }) };
+}
 
 
 
@@ -21,9 +30,17 @@ export async function addMeasurement(input: {
   takenOn?: string;
 }): Promise<ActionResult> {
   if (input.weightKg === null && input.waistCm === null) {
-    return { ok: false, message: "Enter a weight or a waist measurement" };
+    return refuse("measurementEmpty");
   }
-  const takenOn = input.takenOn ?? isoDay();
+  if (input.weightKg !== null && !(input.weightKg >= WEIGHT.min && input.weightKg <= WEIGHT.max)) return weightOutOfRange();
+  if (input.waistCm !== null && !(input.waistCm >= WAIST.min && input.waistCm <= WAIST.max)) {
+    return refuse("waistRange", { min: WAIST.min, max: WAIST.max });
+  }
+  if (input.takenOn !== undefined && !validDay(input.takenOn)) return { ok: false, errorCode: "INVALID_INPUT" };
+  // The person's own day, as food, habits and the check-in count it: at 00:30
+  // in Bucharest the server is still on yesterday, and the weigh-in replaced
+  // yesterday's.
+  const takenOn = input.takenOn ?? (await myToday());
   const live = await liveUser();
   if (!live) return notSignedIn;
   const { supabase, userId } = live;
@@ -51,7 +68,7 @@ export async function addMeasurement(input: {
     },
     { onConflict: "user_id,date" },
   );
-  if (error) return { ok: false, message: error.message };
+  if (error) return dbFailure(error, "addMeasurement");
   revalidatePath("/progress");
   return { ok: true };
 }
@@ -77,8 +94,7 @@ export async function submitCheckIn(input: {
   // A weight outside a person's range is a typo; check_ins.weight_kg is
   // numeric(5,2), so 9999 would otherwise come back as "numeric field overflow".
   if (input.weightKg !== null && !(input.weightKg >= WEIGHT.min && input.weightKg <= WEIGHT.max)) {
-    const { t } = await getI18n();
-    return { ok: false, errorCode: "INVALID_INPUT", message: fill(t.clientWidgets.checkInForm.weightRange, { min: WEIGHT.min, max: WEIGHT.max, unit: "kg" }) };
+    return weightOutOfRange();
   }
   // The person's Monday — the week getMyCheckInState and the coach's adherence read.
   const today = await myToday();
@@ -95,7 +111,7 @@ export async function submitCheckIn(input: {
     .eq("user_id", userId)
     .eq("week_start", weekStart)
     .maybeSingle();
-  if (already) return { ok: false, errorCode: "ALREADY_CHECKED_IN", message: "This week is already checked in" };
+  if (already) return { ...(await refuse("alreadyCheckedIn")), errorCode: "ALREADY_CHECKED_IN" };
 
   const { data: created, error } = await supabase.from("check_ins").insert({
     user_id: userId,
@@ -111,7 +127,7 @@ export async function submitCheckIn(input: {
   }).select("id").single();
   // A double tap can still race past the check above; 23505 means the same thing.
   if (error) {
-    if (error.code === "23505") return { ok: false, errorCode: "ALREADY_CHECKED_IN", message: "This week is already checked in" };
+    if (error.code === "23505") return { ...(await refuse("alreadyCheckedIn")), errorCode: "ALREADY_CHECKED_IN" };
     // never the database's own words on the screen
     console.error("check-in refused:", error.code);
     const { t } = await getI18n();

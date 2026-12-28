@@ -3,6 +3,7 @@ import { Exo_2, Inter } from "next/font/google";
 import "./globals.css";
 import { CookieBanner } from "@/components/cookie-banner";
 import { GoogleAnalytics } from "@/components/google-analytics";
+import { ScreenNudge } from "@/components/screen-nudge";
 import { ServiceWorker } from "@/components/service-worker";
 import { APP_NAME, APP_TAGLINE, SITE_URL } from "@/lib/brand";
 import { getI18n } from "@/lib/i18n/server";
@@ -42,6 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <CookieBanner />
           <GoogleAnalytics />
           <ServiceWorker />
+          <ScreenNudge />
         </I18nProvider>
       </body>
     </html>

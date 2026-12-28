@@ -82,8 +82,9 @@ export function NewPlanForm({
   return (
     <form onSubmit={submit} className="max-w-md space-y-4">
       <div>
-        <label className={label}>{m.planName}</label>
+        <label className={label} htmlFor="new-plan-name">{m.planName}</label>
         <input
+          id="new-plan-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={m.namePlaceholder}
@@ -93,8 +94,8 @@ export function NewPlanForm({
       </div>
 
       <div>
-        <label className={label}>{m.client}</label>
-        <select value={clientId} onChange={(e) => setClientId(e.target.value)} className={field}>
+        <label className={label} htmlFor="new-plan-client">{m.client}</label>
+        <select id="new-plan-client" value={clientId} onChange={(e) => setClientId(e.target.value)} className={field}>
           {roster.map((client) => (
             <option key={client.id} value={client.id}>
               {client.name}
@@ -104,8 +105,9 @@ export function NewPlanForm({
       </div>
 
       <div>
-        <label className={label}>{m.dailyCalories}</label>
+        <label className={label} htmlFor="new-plan-kcal">{m.dailyCalories}</label>
         <input
+          id="new-plan-kcal"
           type="number"
           min={500}
           max={10000}
@@ -117,16 +119,16 @@ export function NewPlanForm({
 
       <div className="grid grid-cols-3 gap-3">
         <div>
-          <label className={label}>{m.proteinG}</label>
-          <input type="number" min={0} value={protein} onChange={(e) => setProtein(Number(e.target.value))} className={`${field} tabular-nums`} />
+          <label className={label} htmlFor="new-plan-protein">{m.proteinG}</label>
+          <input id="new-plan-protein" type="number" min={0} value={protein} onChange={(e) => setProtein(Number(e.target.value))} className={`${field} tabular-nums`} />
         </div>
         <div>
-          <label className={label}>{m.carbsG}</label>
-          <input type="number" min={0} value={carbs} onChange={(e) => setCarbs(Number(e.target.value))} className={`${field} tabular-nums`} />
+          <label className={label} htmlFor="new-plan-carbs">{m.carbsG}</label>
+          <input id="new-plan-carbs" type="number" min={0} value={carbs} onChange={(e) => setCarbs(Number(e.target.value))} className={`${field} tabular-nums`} />
         </div>
         <div>
-          <label className={label}>{m.fatG}</label>
-          <input type="number" min={0} value={fat} onChange={(e) => setFat(Number(e.target.value))} className={`${field} tabular-nums`} />
+          <label className={label} htmlFor="new-plan-fat">{m.fatG}</label>
+          <input id="new-plan-fat" type="number" min={0} value={fat} onChange={(e) => setFat(Number(e.target.value))} className={`${field} tabular-nums`} />
         </div>
       </div>
 

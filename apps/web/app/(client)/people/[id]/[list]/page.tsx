@@ -68,6 +68,7 @@ export default async function FollowListPage({
 
   return (
     <div className={SOCIAL.column}>
+      <h1 className="sr-only">{`${profile.name} · ${list === "followers" ? s.followers : s.followingCount}`}</h1>
       <Link
         href={`/people/${id}`}
         className="inline-flex h-10 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface pl-3 pr-4 text-[13px] font-semibold text-ink-soft hover:text-ink"
