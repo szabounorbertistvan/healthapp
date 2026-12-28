@@ -2,6 +2,7 @@
 // "you left a workout open" notice. Pure, so the web and /api/v1 fold the same
 // rows the same way (lib/client-training.ts reads them).
 import { localDay } from "@healthapp/shared";
+import { isRunning } from "./current-session";
 import type { OpenSession } from "./types";
 
 export type OpenSessionJoin = {
@@ -9,15 +10,17 @@ export type OpenSessionJoin = {
   program_day_id: string | null;
   started_at: string;
   day: { name: string | null } | { name: string | null }[] | null;
-  logged_sets: { count: number }[] | null;
+  logged_sets: { client_ts: string | null; received_at: string }[] | null;
 };
 
 /**
  * Sessions that have sets, started before `today` on the person's calendar —
- * today's own session is simply in progress, not forgotten. Newest first.
+ * today's own session is simply in progress, not forgotten, and so is last
+ * evening's while its sets are still coming in after midnight. Newest first.
  */
-export function openPastSessions(rows: readonly OpenSessionJoin[], today: string, timeZone: string): OpenSession[] {
+export function openPastSessions(rows: readonly OpenSessionJoin[], today: string, timeZone: string, now: Date = new Date()): OpenSession[] {
   return rows
+    .filter((r) => !isRunning(r, now))
     .map((r) => {
       const day = Array.isArray(r.day) ? r.day[0] ?? null : r.day;
       return {
@@ -26,7 +29,7 @@ export function openPastSessions(rows: readonly OpenSessionJoin[], today: string
         day_name: day?.name ?? null,
         started_at: r.started_at,
         day: localDay(r.started_at, timeZone),
-        set_count: r.logged_sets?.[0]?.count ?? 0,
+        set_count: r.logged_sets?.length ?? 0,
       };
     })
     .filter((s) => s.set_count > 0 && s.day < today)

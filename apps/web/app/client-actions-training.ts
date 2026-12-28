@@ -2,18 +2,19 @@
 // Logging a set. The session and set ids are derived, never random, so a
 // retry from a dropped connection cannot create a second row.
 import { revalidatePath } from "next/cache";
-import { isoDay } from "@/lib/dates";
 import {
-  estimated1RM, isPersonalRecord, MAX_SET_REPS, MAX_SET_SECONDS, MAX_SET_WEIGHT_KG,
+  estimated1RM, localDay, isPersonalRecord, MAX_SET_REPS, MAX_SET_SECONDS, MAX_SET_WEIGHT_KG,
   recomputePrFlags, validateSetEdit, type SetEdit, type SetEditError,
 } from "@healthapp/shared";
 import { fill } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
 import { liveUser, type LiveUser } from "@/lib/supabase/server";
-import { mutated } from "@/lib/supabase/mutate";
+import { dbFailure, mutated } from "@/lib/supabase/mutate";
 import { sessionKeyFor, uuidFrom } from "@/lib/stable-id";
 import { setsOfExercise } from "@/lib/pr-history";
 import { sessionEndAt } from "@/lib/open-sessions";
+import { CURRENT_SESSION_LOOKBACK_MS, sessionAt } from "@/lib/current-session";
+import { myCalendar } from "@/lib/my-today";
 import type { ActionResult } from "./actions";
 import { notSignedIn } from "@/lib/action-result";
 import { refuse } from "@/lib/refuse";
@@ -89,12 +90,8 @@ export async function logSet(input: LogSetInput): Promise<LogSetResult> {
     return { ok: false, message: (await getI18n()).t.clientWidgets.setLogger.errMissingExercise };
   }
 
-  // client_generated_id is a uuid column, and it is what makes a retry safe.
-  // Deriving it from the day and date keeps one session per day per program
-  // day however many times this runs.
   const at = loggedAtOrNow(input.loggedAt);
-  const sessionKey = sessionKeyFor(userId, input.dayId, isoDay(at));
-  const session = await openSession(supabase, userId, input.dayId, sessionKey, at.toISOString());
+  const session = await openSession(supabase, userId, input.dayId, at);
   if ("ok" in session) return session;
   const sessionId = session.id;
 
@@ -165,25 +162,39 @@ export async function logSet(input: LogSetInput): Promise<LogSetResult> {
 
 
 
+/** This program day's session at a moment — lib/current-session, the rule the set logger reads by. */
+async function findSession(supabase: LiveUser["supabase"], userId: string, dayId: string, at: Date) {
+  const [{ data, error }, { timeZone }] = await Promise.all([
+    supabase
+      .from("logged_sessions")
+      .select("id, started_at, completed_at, logged_sets(client_ts, received_at)")
+      .eq("user_id", userId)
+      .eq("program_day_id", dayId)
+      .gte("started_at", new Date(at.getTime() - CURRENT_SESSION_LOOKBACK_MS).toISOString()),
+    myCalendar(),
+  ]);
+  type Row = { id: string; started_at: string; completed_at: string | null; logged_sets: { client_ts: string | null; received_at: string }[] | null };
+  return { session: sessionAt((data ?? []) as Row[], at, timeZone), timeZone, error };
+}
+
+
+
 /**
- * Today's session for this program day, creating it only if it does not exist.
- * An upsert would restamp `started_at` on every set, which is what the session
- * list and every "how long did that take" reading are ordered by. Returns the
- * id (and whether this call created it), or an ActionResult to hand straight
- * back to the caller.
+ * The session a set done at `at` belongs to, creating it only if there is
+ * none. An upsert would restamp `started_at` on every set, which is what the
+ * session list and every "how long did that take" reading are ordered by.
+ * Returns the id (and whether this call created it), or an ActionResult to
+ * hand straight back to the caller.
  */
 async function openSession(
   supabase: LiveUser["supabase"],
   userId: string,
   dayId: string,
-  sessionKey: string,
-  startedAt: string,
+  at: Date,
 ): Promise<{ id: string; created: boolean } | ActionResult> {
-  const { data: existing } = await supabase
-    .from("logged_sessions")
-    .select("id, completed_at")
-    .eq("client_generated_id", sessionKey)
-    .maybeSingle();
+  const { session: existing, timeZone, error: readError } = await findSession(supabase, userId, dayId, at);
+  // Unknown is not "none": a second session would split the workout.
+  if (readError) return dbFailure(readError, "openSession");
 
   if (existing) {
     // Logging again after "Finish workout" reopens the session rather than
@@ -194,28 +205,33 @@ async function openSession(
         .update({ completed_at: null })
         .eq("id", existing.id);
     }
-    return { id: existing.id as string, created: false };
+    return { id: existing.id, created: false };
   }
 
-  const { data: created, error } = await supabase
-    .from("logged_sessions")
-    .insert({
-      user_id: userId,
-      program_day_id: dayId,
-      client_generated_id: sessionKey,
-      started_at: startedAt,
-    })
-    .select("id")
-    .single();
-  if (!error) return { id: created.id as string, created: true };
+  // client_generated_id is unique, and it is what makes a retry safe: derived
+  // from the program day and the person's own date, two first sets sent at
+  // once cannot open two sessions. The second key is for a date already taken
+  // by another day's session — one keyed on the server's date before
+  // 2026-12-28, or logged in another time zone.
+  for (const key of [localDay(at, timeZone), at.toISOString()]) {
+    const { data: created, error } = await supabase
+      .from("logged_sessions")
+      .insert({
+        user_id: userId,
+        program_day_id: dayId,
+        client_generated_id: sessionKeyFor(userId, dayId, key),
+        started_at: at.toISOString(),
+      })
+      .select("id")
+      .single();
+    if (!error) return { id: created.id as string, created: true };
+    if (error.code !== "23505") return dbFailure(error, "openSession");
 
-  // A concurrent first set won the insert — adopt the row it created.
-  const { data: raced } = await supabase
-    .from("logged_sessions")
-    .select("id")
-    .eq("client_generated_id", sessionKey)
-    .maybeSingle();
-  return raced ? { id: raced.id as string, created: false } : { ok: false, message: error.message };
+    // A concurrent first set won the insert — adopt the row it created.
+    const { session: raced } = await findSession(supabase, userId, dayId, at);
+    if (raced) return { id: raced.id, created: false };
+  }
+  return { ok: false, message: (await getI18n()).t.clientWidgets.setLogger.couldNotLogSet };
 }
 
 
@@ -298,9 +314,9 @@ export async function updateLoggedSet(
 
 
 /**
- * Completes today's session for this program day and hands back its id, so the
- * done screen can offer to share it. Only today's — the one logSet() opened
- * under the same key — never every unfinished session of that day: one
+ * Completes the current session for this program day and hands back its id, so
+ * the done screen can offer to share it. Only the one logSet() would add to now
+ * (findSession) — never every unfinished session of that day: one
  * abandoned last week would otherwise be "finished" now, days long. A second
  * press (or Continue with nothing new logged) finds it already complete and
  * answers with the same id instead of a silent bounce to Today.
@@ -310,12 +326,7 @@ export async function finishWorkout(dayId: string): Promise<ActionResult & { ses
   if (!live) return notSignedIn;
   const { supabase, userId } = live;
   const m = (await getI18n()).t.clientWidgets.setLogger;
-  const { data: session, error: readError } = await supabase
-    .from("logged_sessions")
-    .select("id, completed_at")
-    .eq("user_id", userId)
-    .eq("client_generated_id", sessionKeyFor(userId, dayId, isoDay()))
-    .maybeSingle();
+  const { session, error: readError } = await findSession(supabase, userId, dayId, new Date());
   if (readError) return { ok: false, message: m.couldNotFinish };
   if (!session) return { ok: false, message: m.nothingToFinish };
   if (session.completed_at === null) {

@@ -3,16 +3,18 @@ import { openPastSessions, sessionEndAt, type OpenSessionJoin } from "./open-ses
 
 const BUCHAREST = "Europe/Bucharest";
 
+const sets = (n: number) => Array.from({ length: n }, () => ({ client_ts: null, received_at: "2026-10-20T15:10:00Z" }));
+
 function row(over: Partial<OpenSessionJoin>): OpenSessionJoin {
-  return { id: "s", program_day_id: "d", started_at: "2026-10-27T15:00:00Z", day: { name: "Legs" }, logged_sets: [{ count: 3 }], ...over };
+  return { id: "s", program_day_id: "d", started_at: "2026-10-27T15:00:00Z", day: { name: "Legs" }, logged_sets: sets(3), ...over };
 }
 
 describe("openPastSessions", () => {
   it("keeps sessions with sets from an earlier day, newest first", () => {
     const out = openPastSessions(
       [
-        row({ id: "a", started_at: "2026-10-20T15:00:00Z", logged_sets: [{ count: 8 }] }),
-        row({ id: "b", started_at: "2026-10-27T15:00:00Z", logged_sets: [{ count: 15 }], day: [{ name: "Push" }] }),
+        row({ id: "a", started_at: "2026-10-20T15:00:00Z", logged_sets: sets(8) }),
+        row({ id: "b", started_at: "2026-10-27T15:00:00Z", logged_sets: sets(15), day: [{ name: "Push" }] }),
       ],
       "2026-10-31",
       BUCHAREST,
@@ -25,7 +27,7 @@ describe("openPastSessions", () => {
     const out = openPastSessions(
       [
         row({ id: "today", started_at: "2026-10-31T08:00:00Z" }),
-        row({ id: "empty", started_at: "2026-10-29T08:00:00Z", logged_sets: [{ count: 0 }] }),
+        row({ id: "empty", started_at: "2026-10-29T08:00:00Z", logged_sets: [] }),
         row({ id: "none", started_at: "2026-10-29T08:00:00Z", logged_sets: null }),
       ],
       "2026-10-31",
@@ -37,6 +39,12 @@ describe("openPastSessions", () => {
   it("dates a session on the person's calendar, not UTC's", () => {
     // 22:30 UTC on the 30th is 00:30 on the 31st in Bucharest: today, so still in progress
     expect(openPastSessions([row({ started_at: "2026-10-30T22:30:00Z" })], "2026-10-31", BUCHAREST)).toEqual([]);
+  });
+
+  it("leaves out a workout still being logged after midnight", () => {
+    const r = row({ started_at: "2026-10-30T21:00:00Z", logged_sets: [{ client_ts: "2026-10-30T21:50:00Z", received_at: "2026-10-30T21:50:01Z" }] });
+    expect(openPastSessions([r], "2026-10-31", BUCHAREST, new Date("2026-10-30T22:20:00Z"))).toEqual([]);
+    expect(openPastSessions([r], "2026-10-31", BUCHAREST, new Date("2026-10-31T06:00:00Z"))).toHaveLength(1);
   });
 
   it("an ad-hoc session has no day", () => {

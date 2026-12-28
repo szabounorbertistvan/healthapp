@@ -1,5 +1,5 @@
 // Client training reads: programs, days, sessions, PRs, training load.
-import { daysAgoIso, isoDay } from "./dates";
+import { daysAgoIso } from "./dates";
 import { myCalendar } from "./my-today";
 import "server-only";
 import { cache } from "react";
@@ -21,7 +21,7 @@ import { toPrRows, type BestSetRow } from "./prs-map";
 import { openPastSessions, type OpenSessionJoin } from "./open-sessions";
 import { toSessionSummary, type SessionSummaryJoin } from "./session-summary";
 import { liveUser, supabaseServer } from "./supabase/server";
-import { sessionKeyFor } from "./stable-id";
+import { CURRENT_SESSION_LOOKBACK_MS, sessionAt } from "./current-session";
 import { dayTypeOf, exerciseTypeOf } from "./exercise-types";
 import { fetchVideoLinks, resolveVideo, videoLinksFor } from "./exercise-video-links";
 import type {
@@ -63,11 +63,10 @@ export const getMyProgramGroups = cache(async (): Promise<ClientProgramGroup[]> 
   const { supabase, userId } = live;
   // The programs, the coach lookup and today's sessions answer independent
   // questions, so they go out together. The sessions used to wait for the
-  // programs (they are addressed by keys built from the day ids), which put a
+  // programs (they were addressed by keys built from the day ids), which put a
   // whole round trip behind an otherwise single-wave Today; now the recent
-  // sessions come back with everything else and are matched to their keys here.
-  const today = isoDay();
-  const [{ data: rows, error }, coachId, recentSessions, linkRows] = await Promise.all([
+  // sessions come back with everything else and are matched to their days here.
+  const [{ data: rows, error }, coachId, recentSessions, linkRows, { timeZone }] = await Promise.all([
     supabase
       .from("programs")
       .select(`id, name, intensity_mode, coach_id, updated_at, activated_at,
@@ -79,6 +78,7 @@ export const getMyProgramGroups = cache(async (): Promise<ClientProgramGroup[]> 
     activeCoachId(userId),
     recentSessionsFor(supabase, userId),
     fetchVideoLinks(supabase),
+    myCalendar(),
   ]);
   // An empty list is a legitimate answer (a client with no program yet), so a
   // failed query must not be dressed up as one: returning [] here once made a
@@ -103,12 +103,11 @@ export const getMyProgramGroups = cache(async (): Promise<ClientProgramGroup[]> 
   const programs = rows as unknown as ProgramJoin[];
   const followed = pickProgram(programs, coachId !== null);
 
-  // What is already logged today, addressed by the same deterministic key the
-  // writer derives. Without this the set logger restarts its numbering at 1
+  // What is already logged in the current workout, found by the same rule the
+  // writer uses (lib/current-session). Without this the set logger restarts its numbering at 1
   // after every reload, and logSet's client_generated_id collides with the set
   // that is already there.
-  const allDayIds = programs.flatMap((p) => (p.program_days ?? []).map((d) => d.id));
-  const sessions = sessionsForDays(recentSessions, userId, allDayIds, today);
+  const sessions = currentSessions(recentSessions, timeZone);
   const links = videoLinksFor(linkRows, userId, coachId);
 
   return sortPrograms(programs).map((program) => {
@@ -199,18 +198,15 @@ export const activeCoachId = cache(async (userId: string): Promise<string | null
 type TodaySession = { id: string; completed: boolean; logged: LoggedSetRow[] };
 
 type SessionJoin = {
-  id: string; program_day_id: string | null; client_generated_id: string; completed_at: string | null;
-  logged_sets: SetJoin[];
+  id: string; program_day_id: string | null; started_at: string; completed_at: string | null;
+  logged_sets: (SetJoin & { client_ts: string | null })[];
 };
 
 /**
  * The client's sessions from the last two days, with their sets — the pool
- * today's per-day sessions are picked from. Two days rather than one because
- * the deterministic key carries the *server's* calendar date while started_at
- * is a timestamp: on a box whose clock is not UTC the two can straddle
- * midnight, and a session must never go missing at 01:00 (the set logger would
- * restart at set 1 and its next write would collide). The key match in
- * sessionsForDays is what decides; this only has to be a superset.
+ * each program day's current session is picked from (sessionAt). It only has
+ * to be a superset: a session must never go missing at 01:00, or the set
+ * logger would restart at set 1 and its next write would collide.
  */
 async function recentSessionsFor(
   supabase: Awaited<ReturnType<typeof supabaseServer>>,
@@ -218,31 +214,20 @@ async function recentSessionsFor(
 ): Promise<SessionJoin[]> {
   const { data } = await supabase
     .from("logged_sessions")
-    .select(`id, program_day_id, client_generated_id, completed_at, logged_sets(${LOGGED_SET_SELECT})`)
+    .select(`id, program_day_id, started_at, completed_at, logged_sets(${LOGGED_SET_SELECT}, client_ts)`)
     .eq("user_id", userId)
-    .gte("started_at", `${daysAgoIso(1)}T00:00:00`);
+    .gte("started_at", new Date(Date.now() - CURRENT_SESSION_LOOKBACK_MS).toISOString());
   return (data ?? []) as unknown as SessionJoin[];
 }
 
-/**
- * Today's session and its sets, per program day, keyed by program_day_id.
- * Exactly the rows the old `in (client_generated_id …)` query returned: the
- * same deterministic keys, matched in memory against the recent pool.
- */
-function sessionsForDays(
-  recent: SessionJoin[],
-  userId: string,
-  dayIds: string[],
-  isoDate: string,
-): Map<string, TodaySession> {
+/** The current session and its sets, per program day, keyed by program_day_id. */
+function currentSessions(recent: SessionJoin[], timeZone: string): Map<string, TodaySession> {
   const byDay = new Map<string, TodaySession>();
-  if (dayIds.length === 0) return byDay;
-
-  const wanted = new Set(dayIds.map((dayId) => sessionKeyFor(userId, dayId, isoDate)));
-
-  for (const session of recent) {
-    if (!session.program_day_id || !wanted.has(session.client_generated_id)) continue;
-    byDay.set(session.program_day_id, {
+  const now = new Date();
+  for (const dayId of new Set(recent.map((s) => s.program_day_id))) {
+    const session = dayId && sessionAt(recent.filter((s) => s.program_day_id === dayId), now, timeZone);
+    if (!session) continue;
+    byDay.set(dayId, {
       id: session.id,
       completed: session.completed_at !== null,
       logged: (session.logged_sets ?? [])
@@ -352,7 +337,7 @@ export async function getMyOpenSessions(): Promise<OpenSession[]> {
   const [{ data, error }, { today, timeZone }] = await Promise.all([
     supabase
       .from("logged_sessions")
-      .select("id, program_day_id, started_at, day:program_days(name), logged_sets(count)")
+      .select("id, program_day_id, started_at, day:program_days(name), logged_sets(client_ts, received_at)")
       .eq("user_id", userId)
       .is("completed_at", null)
       .gte("started_at", `${daysAgoIso(60)}T00:00:00`)
