@@ -25,6 +25,12 @@ const SOLO_SESSIONS_PER_WEEK = 3;
 
 const WEIGHTS = { workout: 0.4, nutrition: 0.3, habits: 0.15, checkin: 0.15 } as const;
 
+/**
+ * Full days a week needs before its score alone can say `at_risk`: one missed
+ * day is not a trend. Until Thursday only inactivity can.
+ */
+export const SCORE_DAYS = 3;
+
 export type AdherenceSignal = "on_track" | "needs_attention" | "at_risk";
 
 export type AdherenceInputs = {
@@ -42,6 +48,10 @@ export type AdherenceInputs = {
   inactiveDays: number;
   /** Whole days since coachingStart(); null when unknown, which means no grace. */
   daysSinceStart?: number | null;
+  /** Full days of the week already over, today excluded: 0 on Monday, 6 on Sunday; 7 (default) for a finished week. */
+  daysElapsed?: number;
+  /** False while the person's check-in day has not passed yet; a finished week's is always due. */
+  checkinDue?: boolean;
 };
 
 export type AdherenceResult = {
@@ -92,11 +102,42 @@ export function computeAdherence(i: AdherenceInputs): AdherenceResult {
     habits: round3(habits),
     checkin: i.checkinSubmitted,
     overall,
-    signal: signalFor(overall, i.checkinSubmitted, i.inactiveDays, i.daysSinceStart),
+    signal: signalFor(paceOf(i), i.checkinSubmitted || i.checkinDue === false, i.inactiveDays, i.daysSinceStart, i.daysElapsed),
     reason: explain(i, planned, habits),
     facts: factsOf(i, planned, habits),
     formulaVersion: FORMULA_VERSION,
   };
+}
+
+/**
+ * The score measured against the days that are over, which is what the signal
+ * reads: `overall` starts at 0 every Monday, and a client who trained all last
+ * week needs no restart because a new one began. Nothing is owed for today or
+ * for a day still to come; workouts are owed whole (4 a week: the first by
+ * Wednesday). For a finished week (daysElapsed 7) this is `overall` itself, so
+ * the weekly SQL snapshot needs no equivalent.
+ */
+export function paceOf(i: AdherenceInputs): number {
+  const elapsed = Math.min(Math.max(i.daysElapsed ?? 7, 0), 7);
+  const planned = Math.min(i.plannedSessions, 7) || SOLO_SESSIONS_PER_WEEK;
+  const share = (done: number, owed: number) => (owed <= 0 ? 1 : Math.min(done / owed, 1));
+  const macro = elapsed === 0 && i.daysLogged === 0 ? 1 : i.macroScore;
+  return round3(
+    WEIGHTS.workout * share(i.completedSessions, Math.floor((planned * elapsed) / 7)) +
+      WEIGHTS.nutrition * (0.6 * share(i.daysLogged, elapsed) + 0.4 * macro) +
+      WEIGHTS.habits * (i.habitScheduled === 0 ? 0 : share(i.habitTicks, (i.habitScheduled * elapsed) / 7)) +
+      WEIGHTS.checkin * (i.checkinSubmitted || i.checkinDue === false ? 1 : 0),
+  );
+}
+
+/**
+ * Where `today` (yyyy-mm-dd, the person's own) stands in its week, for the
+ * inputs above. The check-in is due once their check-in day (0 = Sunday … 6 =
+ * Saturday, users.check_in_weekday) is over.
+ */
+export function weekProgress(today: string, checkInWeekday: number | null | undefined): { daysElapsed: number; checkinDue: boolean } {
+  const daysElapsed = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return { daysElapsed, checkinDue: daysElapsed > ((checkInWeekday ?? 1) + 6) % 7 };
 }
 
 /** Inactivity overrides the score: a perfect week that stopped five days ago is not on track. */
@@ -105,9 +146,10 @@ export function signalFor(
   checkinSubmitted: boolean,
   inactiveDays: number,
   daysSinceStart: number | null = null,
+  daysElapsed = 7,
 ): AdherenceSignal {
   const isNew = daysSinceStart !== null && daysSinceStart < GRACE_DAYS;
-  if (!isNew && (overall < 0.5 || inactiveDays >= 5)) return "at_risk";
+  if (!isNew && ((overall < 0.5 && daysElapsed >= SCORE_DAYS) || inactiveDays >= 5)) return "at_risk";
   if (overall < 0.8 || !checkinSubmitted || inactiveDays >= 3) return "needs_attention";
   return "on_track";
 }

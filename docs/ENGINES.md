@@ -697,6 +697,12 @@ current coach started if that is later (`coachingStart`), the signal is never at
 needs-attention. The weekly SQL job applies the same rule (20261228110000), so a coach gets no
 "At Risk" notification about someone who has just joined.
 
+The percentage is the whole week's and starts at 0 on Monday; the **signal** reads `paceOf` instead:
+the same weights against the days already over (today owes nothing, the check-in only after its own
+day), so an active client is not told to restart every Monday; before Thursday (`SCORE_DAYS`) a low score alone is
+needs-attention, and only five silent days are at-risk. For a finished week the two are equal,
+which is why the SQL snapshot has no pace.
+
 The inputs are assembled in one place, `apps/web/lib/live-adherence.ts`
 (`foldActivity` + `adherenceOf`): the client's Today and the coach's dashboard,
 roster badge and client page all show **this week, computed live** from the

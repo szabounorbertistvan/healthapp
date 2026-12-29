@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { FORMULA_VERSION, GRACE_DAYS, atRiskCause, coachingStart, computeAdherence, macroScore, signalFor } from "./adherence";
+import { FORMULA_VERSION, GRACE_DAYS, atRiskCause, coachingStart, computeAdherence, macroScore, paceOf, signalFor, weekProgress } from "./adherence";
 
 // These cases mirror supabase/migrations/20261228110000_adherence_grace.sql
 // (compute_adherence_snapshots) and PRODUCT_SPEC §7. If SQL and TypeScript
@@ -133,6 +133,52 @@ describe("grace for a new client", () => {
     expect(coachingStart("2026-01-01T00:00:00Z", "2026-12-20T00:00:00+02:00")).toBe("2026-12-20T00:00:00+02:00");
     expect(coachingStart("2026-12-20T00:00:00Z", null)).toBe("2026-12-20T00:00:00Z");
     expect(coachingStart(null, undefined)).toBeNull();
+  });
+});
+
+describe("the signal follows the days that have passed", () => {
+  const nothing = { completedSessions: 0, daysLogged: 0, macroScore: 0, habitTicks: 0, checkinSubmitted: false };
+
+  test("Monday morning is not a restart for someone active on Sunday", () => {
+    const r = computeAdherence(inputs({ ...nothing, inactiveDays: 1, ...weekProgress("2026-12-28", 1) }));
+    expect(r.overall).toBe(0); // the week's own percentage still starts at zero
+    expect(r.signal).toBe("on_track");
+  });
+
+  test("silence since last week still shows on Monday", () => {
+    const monday = weekProgress("2026-12-28", 1);
+    expect(computeAdherence(inputs({ ...nothing, inactiveDays: 3, ...monday })).signal).toBe("needs_attention");
+    expect(computeAdherence(inputs({ ...nothing, inactiveDays: 5, ...monday })).signal).toBe("at_risk");
+  });
+
+  test("a low score alone waits until Thursday; before that only silence is at risk", () => {
+    const low = inputs({ ...nothing, inactiveDays: 1 });
+    expect(computeAdherence({ ...low, ...weekProgress("2026-12-29", 1) }).signal).toBe("needs_attention");
+    expect(computeAdherence({ ...low, ...weekProgress("2026-12-30", 1) }).signal).toBe("needs_attention");
+    expect(computeAdherence({ ...low, ...weekProgress("2026-12-31", 1) }).signal).toBe("at_risk");
+    expect(computeAdherence({ ...low, inactiveDays: 5, ...weekProgress("2026-12-29", 1) }).signal).toBe("at_risk");
+  });
+
+  test("a week kept up with is on track on Thursday, an empty one is at risk", () => {
+    const thursday = weekProgress("2026-12-31", 0);
+    const kept = { completedSessions: 2, daysLogged: 3, macroScore: 0.9, habitTicks: 6, checkinSubmitted: false, inactiveDays: 0 };
+    expect(computeAdherence(inputs({ ...kept, ...thursday })).signal).toBe("on_track");
+    expect(computeAdherence(inputs({ ...nothing, inactiveDays: 3, ...thursday })).signal).toBe("at_risk");
+  });
+
+  test("the check-in is owed only after its day", () => {
+    expect(weekProgress("2026-12-28", 1)).toEqual({ daysElapsed: 0, checkinDue: false });
+    expect(weekProgress("2026-12-29", 1)).toEqual({ daysElapsed: 1, checkinDue: true });
+    // Sunday is the last day of the week, so never owed while the week runs
+    expect(weekProgress("2027-01-03", 0)).toEqual({ daysElapsed: 6, checkinDue: false });
+    expect(weekProgress("2026-12-29", null).checkinDue).toBe(true);
+  });
+
+  test("a finished week's pace is its score, as the SQL snapshot computes it", () => {
+    for (const over of [{}, nothing, { plannedSessions: 0 }, { habitScheduled: 0 }, { plannedSessions: 9, completedSessions: 7 }]) {
+      const i = inputs(over);
+      expect(paceOf(i)).toBe(computeAdherence(i).overall);
+    }
   });
 });
 

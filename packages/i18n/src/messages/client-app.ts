@@ -46,7 +46,7 @@ const en = {
     unreadMessageOne: "1 unread message",
     openConversation: "Open the conversation",
     // dashboard (the reference-style layout)
-    statusInfo: "Your weekly score: workouts 40%, nutrition 30%, habits 15%, check-in 15%.",
+    statusInfo: "Your weekly score: workouts 40%, nutrition 30%, habits 15%, check-in 15%. The status only counts the days that have already passed this week.",
     doneToday: "Done today",
     nextUp: "Next up",
     start: "Start",
@@ -1434,7 +1434,7 @@ const ro: typeof en = {
     unreadMessages: "{count, plural, one {# mesaj necitit} few {# mesaje necitite} other {# de mesaje necitite}}",
     unreadMessageOne: "1 mesaj necitit",
     openConversation: "Deschide conversația",
-    statusInfo: "Scorul tău săptămânal: antrenamente 40%, nutriție 30%, obiceiuri 15%, check-in 15%.",
+    statusInfo: "Scorul tău săptămânal: antrenamente 40%, nutriție 30%, obiceiuri 15%, check-in 15%. Starea ține cont doar de zilele care au trecut din săptămână.",
     doneToday: "Făcut azi",
     nextUp: "Urmează",
     start: "Începe",

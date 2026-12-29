@@ -10,7 +10,7 @@
 // function into computeAdherence (@healthapp/shared), so they cannot disagree.
 import "server-only";
 import {
-  coachingStart, computeAdherence, DEFAULT_TIMEZONE, macroScore, pickProgram, shiftDays, todayIn, weekStartOf,
+  coachingStart, computeAdherence, DEFAULT_TIMEZONE, macroScore, pickProgram, shiftDays, todayIn, weekProgress, weekStartOf,
   type AdherenceResult, type SelectableProgram,
 } from "@healthapp/shared";
 import { daysAgoIso, daysSince, isoDay } from "./dates";
@@ -31,6 +31,9 @@ export type AdherenceTargets = {
   checkinSubmitted: boolean;
   /** coachingStart(): a person's first days are never `at_risk`; null = unknown, no grace. */
   startedAt: string | null;
+  /** The person's own today and check-in day: the signal owes only the days that are over (paceOf). */
+  today: string;
+  checkInWeekday: number | null | undefined;
 };
 
 /** The week's adherence — the only place the inputs to computeAdherence are assembled. */
@@ -49,6 +52,7 @@ export function adherenceOf(
     checkinSubmitted: targets.checkinSubmitted,
     inactiveDays: daysSince(lastActivity),
     daysSinceStart: targets.startedAt === null ? null : daysSince(targets.startedAt),
+    ...weekProgress(targets.today, targets.checkInWeekday),
   });
 }
 
@@ -124,7 +128,7 @@ async function chunkAdherence(
       .eq("status", "published"),
     supabase.from("check_ins").select("user_id, week_start").in("user_id", ids).in("week_start", [...mondays]),
     // users rows of the coach's own clients are readable (users_select → is_connected_to)
-    supabase.from("users").select("id, timezone, created_at").in("id", ids),
+    supabase.from("users").select("id, timezone, created_at, check_in_weekday").in("id", ids),
     supabase.from("trainer_clients").select("client_id, started_at").in("client_id", ids).eq("status", "active"),
   ]);
   const failed = [sessions, foods, habitLogs, habits, programs, plans, checkIns].find((r) => r.error)?.error;
@@ -156,7 +160,7 @@ async function chunkAdherence(
   const programsBy = group((programs.data ?? []) as unknown as ProgramRow[], (r) => r.client_id);
   const plansBy = group((plans.data ?? []) as unknown as PlanRow[], (r) => r.client_id);
   // Neither read below is in `failed`: without them a client keeps the default zone and gets no grace.
-  const personOf = new Map(((people.data ?? []) as { id: string; timezone: string | null; created_at: string }[]).map((r) => [r.id, r]));
+  const personOf = new Map(((people.data ?? []) as { id: string; timezone: string | null; created_at: string; check_in_weekday: number | null }[]).map((r) => [r.id, r]));
   const coachSince = new Map(((coachings.data ?? []) as { client_id: string; started_at: string | null }[]).map((r) => [r.client_id, r.started_at]));
   const calendarOf = (id: string): Calendar => {
     // a failed zone read falls back to the app default, as todayIn would for a bad name
@@ -193,6 +197,8 @@ async function chunkAdherence(
         })),
         checkinSubmitted: checkInRows.some((c) => c.user_id === id && c.week_start === monday),
         startedAt: coachingStart(personOf.get(id)?.created_at, coachSince.get(id)),
+        today: calendar.today,
+        checkInWeekday: personOf.get(id)?.check_in_weekday,
       },
       activity.lastActivity ?? fallbackLast.get(id) ?? null,
     );

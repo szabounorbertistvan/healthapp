@@ -46,7 +46,7 @@ export async function getToday(): Promise<ClientToday | null> {
 
 
   // One wave: activity, streak and profile do not depend on the other reads.
-  const [days, nutrition, habits, checkIn, training_load, activity, streak, profile, unreadFromCoach, coaching, openSessions] =
+  const [days, nutrition, habits, checkIn, training_load, activity, streak, profile, unreadFromCoach, coaching, openSessions, calendar] =
     await Promise.all([
       getMyProgramDays(),
       getMyDayNutrition(),
@@ -63,6 +63,7 @@ export async function getToday(): Promise<ClientToday | null> {
       activeCoaching(clientId),
       // Sessions left open on an earlier day — the notice on Today.
       getMyOpenSessions(),
+      myCalendar(),
     ]);
 
   const plannedSessions = days.length;
@@ -75,6 +76,8 @@ export async function getToday(): Promise<ClientToday | null> {
     habits,
     checkinSubmitted: checkIn.submitted,
     startedAt: coachingStart(profile?.created_at, coaching?.started_at),
+    today: calendar.today,
+    checkInWeekday: profile?.check_in_weekday,
   });
 
   // Next workout = the first day with nothing logged this week (nextWorkoutDay,
